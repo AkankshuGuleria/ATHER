@@ -1,0 +1,184 @@
+"""Validate one typed collision proposal against the saved scene. Never writes."""
+import argparse
+import difflib
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+
+from verify import GAME, ROOT
+
+LOCKS = ROOT / "locks.json"
+SCENE = "game/dock.tscn"
+FIELDS = {"schema": int, "op": str, "scene": str, "node": str, "enabled": bool, "base_hash": str}
+ALLOWED = {"schema": 1, "op": "set_collision_enabled", "scene": SCENE, "node": "Dock/Collision"}
+MAX_BYTES = 65536
+HEADINGS = {b"gd_scene", b"ext_resource", b"sub_resource", b"node", b"connection", b"editable"}
+
+
+class Rejected(ValueError):
+    """Carries a stable reason code as its message."""
+
+
+def strict_json(data):
+    def pairs(items):
+        keys = [key for key, _ in items]
+        if len(set(keys)) != len(keys):
+            raise Rejected("duplicate_key")
+        return dict(items)
+
+    if len(data) > MAX_BYTES:
+        raise Rejected("invalid_json")
+    try:
+        value = json.loads(data, object_pairs_hook=pairs)
+    except Rejected:
+        raise
+    except (ValueError, RecursionError):
+        raise Rejected("invalid_json") from None
+    if not isinstance(value, dict):
+        raise Rejected("invalid_json")
+    return value
+
+
+def parse(data):
+    """Return the proposal, or raise Rejected unless every field is expected and typed."""
+    proposal = strict_json(data)
+    if set(proposal) - set(FIELDS):
+        raise Rejected("unknown_field")
+    if set(FIELDS) - set(proposal):
+        raise Rejected("missing_field")
+    for name, kind in FIELDS.items():
+        # An exact type, because True is an int in Python.
+        if type(proposal[name]) is not kind:
+            raise Rejected("wrong_type")
+    for name, value in ALLOWED.items():
+        if proposal[name] != value:
+            raise Rejected(f"unsupported_{name}")
+    return proposal
+
+
+def parse_locks(data):
+    """Return the locked node paths for the scene. No file means no locks."""
+    if data is None:
+        return []
+    try:
+        locks = strict_json(data)
+    except Rejected:
+        raise Rejected("invalid_locks") from None
+    if set(locks) != {"schema", "locked"} or type(locks["schema"]) is not int or locks["schema"] != 1:
+        raise Rejected("invalid_locks")
+    locked = locks["locked"]
+    if (not isinstance(locked, dict) or set(locked) - {SCENE}
+            or not all(isinstance(nodes, list) and all(isinstance(node, str) for node in nodes)
+                       for nodes in locked.values())):
+        raise Rejected("invalid_locks")
+    return locked.get(SCENE, [])
+
+
+def sections(lines):
+    """Return (kind, attributes, first line, end line) for each section of a text scene."""
+    found = []
+    for number, line in enumerate(lines):
+        # A string that spans lines could hide a fake heading, so refuse it.
+        if re.sub(rb"\\.", b"", line).count(b'"') % 2:
+            raise Rejected("unsupported_scene_text")
+        heading = re.fullmatch(rb"\[(\w+)(.*)\]\s*", line)
+        if line.lstrip().startswith(b"[") and (not heading or heading[1] not in HEADINGS):
+            raise Rejected("unsupported_scene_text")
+        if heading:
+            attributes = dict(re.findall(rb'(\w+)="([^"]*)"', heading[2]))
+            found.append([heading[1], attributes, number, len(lines)])
+            if len(found) > 1:
+                found[-2][3] = number
+    return found
+
+
+def node_path(attributes):
+    name, parent = attributes.get(b"name", b""), attributes.get(b"parent")
+    if parent is None:
+        return "."
+    return (name if parent == b"." else parent + b"/" + name).decode()
+
+
+def covers(lock, node):
+    return lock == "." or node == lock or node.startswith(lock + "/")
+
+
+def candidate(source, proposal, locked=()):
+    """Return the scene bytes with the one property changed, or raise Rejected."""
+    if hashlib.sha256(source).hexdigest() != proposal["base_hash"]:
+        raise Rejected("stale_base")
+    lines = source.splitlines(keepends=True)
+    parts = sections(lines)
+    nodes = [(node_path(part[1]), part) for part in parts if part[0] == b"node"]
+    # A lock on a renamed or misspelled node protects nothing, so stop instead.
+    if set(locked) - {path for path, _ in nodes}:
+        raise Rejected("invalid_locks")
+    if any(covers(lock, proposal["node"]) for lock in locked):
+        raise Rejected("locked")
+    matches = [part for path, part in nodes if path == proposal["node"]]
+    if len(matches) != 1:
+        raise Rejected("ambiguous_node" if matches else "node_not_found")
+    _, attributes, start, end = matches[0]
+    if attributes.get(b"type") != b"CollisionShape3D":
+        raise Rejected("wrong_node_type")
+
+    def values(name):
+        found = [(number, re.fullmatch(name + rb"\s*=\s*(.*?)\s*", lines[number]))
+                 for number in range(start + 1, end)]
+        return [(number, match[1]) for number, match in found if match]
+
+    shapes = [re.fullmatch(rb'SubResource\("([^"]+)"\)', value) for _, value in values(b"shape")]
+    if len(shapes) != 1 or not shapes[0]:
+        raise Rejected("shape_missing")
+    kinds = [part[1].get(b"type", b"") for part in parts
+             if part[0] == b"sub_resource" and part[1].get(b"id") == shapes[0][1]]
+    if len(kinds) != 1 or not kinds[0].endswith(b"Shape3D"):
+        raise Rejected("shape_missing")
+    disabled = values(b"disabled")
+    if len(disabled) != 1 or disabled[0][1] not in (b"true", b"false"):
+        raise Rejected("unsupported_property")
+    number, old = disabled[0]
+    # The proposal says enabled. Godot stores the opposite.
+    new = b"false" if proposal["enabled"] else b"true"
+    if new == old:
+        raise Rejected("no_change")
+    lines[number] = lines[number].replace(old, new)
+    return b"".join(lines)
+
+
+def review(path):
+    """Return the saved scene and its candidate for a proposal file."""
+    try:
+        data = Path(path).read_bytes()
+    except OSError:
+        raise Rejected("unreadable_proposal") from None
+    proposal = parse(data)
+    try:
+        locks = LOCKS.read_bytes()
+    except FileNotFoundError:
+        locks = None
+    except OSError:
+        raise Rejected("invalid_locks") from None
+    source = (GAME / "dock.tscn").read_bytes()
+    return source, candidate(source, proposal, parse_locks(locks))
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Check a proposal without applying it.")
+    parser.add_argument("proposal", metavar="FILE", help="proposal in JSON")
+    args = parser.parse_args(argv)
+    try:
+        source, changed = review(args.proposal)
+    except Rejected as reason:
+        print(f"REJECTED | {reason} | nothing written")
+        return 1
+    print("".join(difflib.unified_diff(source.decode().splitlines(True),
+                                       changed.decode().splitlines(True), "saved", "proposed")))
+    print("VALID | not tested | not applied")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -20,5 +20,13 @@ A02 proposal example
 
 For M1 allow only this scene, node, operation and an actual boolean. Map enabled to the inverse of Godot disabled. Reject duplicate keys, unknown fields, mismatched hash, locked targets and ambiguous paths. A proposal cannot specify its own verifier. M1 never writes the source.
 
+proposals.py implements this check. VALID means the proposal is allowed, not that the repair works. The runners judge that separately.
+
+Reason codes. File: unreadable_proposal, invalid_json, duplicate_key. Fields: unknown_field, missing_field, wrong_type, unsupported_schema, unsupported_op, unsupported_scene, unsupported_node. Scene: stale_base, unsupported_scene_text, node_not_found, ambiguous_node, wrong_node_type, shape_missing, unsupported_property, no_change. Locks: locked, invalid_locks.
+
+Manual locks live in an optional locks.json at the project root. A lock also covers child nodes. A malformed file or a lock on an unknown node rejects every proposal.
+
+    {"schema":1,"locked":{"game/dock.tscn":["Dock/Collision"]}}
+
 ## Review panel
 Show task, revision and target above the single-property diff. Display separate baseline and candidate outcomes with the number of checks. Use explicit labels for skipped, stale and timed out. Offer recheck and discard. Add apply only after A05 passes recovery tests.
