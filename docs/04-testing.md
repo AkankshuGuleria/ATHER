@@ -4,7 +4,7 @@ A collision ray answers a narrow question. Player traversal needs a separate exp
 
 ## Verified baseline
 
-On Godot 4.8 stable, the bundled dock returned zero of three hits before the patch and three after. Rays cross the centerline at z = -4, 0 and 4. Each hit must identify Dock at y = 0.2 within 0.01 units. The original bytes remained unchanged.
+On Godot 4.8 stable, the bundled dock returned zero of three hits before the patch and three after. Each of three stations, at z = -4, 0 and 4, casts rays on the centerline and 0.1 units inside both sides. The end stations add one ray 0.1 units inside the end. Every hit must identify Dock at y = 0.2 within 0.01 units. Rays 0.1 units past those edges must not hit Dock. Rays use the player's collision mask. The original bytes remained unchanged.
 
 ## Prevent false positives
 
@@ -14,9 +14,13 @@ Add a second body under the dock, an off-edge query and a shifted deck. A hit on
 
 Spawn a character at one end and move toward the far marker at a fixed physics step. Fail on falling below the water, missing the finish within ten seconds or skipping checkpoints. Repeat ten times in both editor and packaged builds. Record failures separately.
 
+## Negative fixtures
+
+negatives.py runs the dock check on two healthy docks, which must pass, and thirteen faulty ones. Twelve must fail. An engine error or timeout never counts as a detection. The check samples points, so a hole between stations or an obstacle on the deck can still pass. The wall fixture records that limit.
+
 ## Traversal check
 
-walk.py runs this route headlessly in lanes at x = -1.5, 0 and 1.5. A lane must stand on Dock at z = 4, 0 and -4 and finish within ten seconds. The fix must cross in every lane. Seven faulty docks must each fail in the expected lanes. Five of them pass the three-ray check: a wrong collision layer, three small pads, a 10 cm strip, a shifted collider and a wall across the deck. Ten headless runs on Godot 4.8 stable gave identical results. Packaged builds are untested. The player is a capsule with mask 1 until a real player scene exists.
+walk.py runs this route headlessly in lanes at x = -1.5, 0 and 1.5. A lane must stand on Dock at z = 4, 0 and -4 and finish within ten seconds. The fix must cross in every lane. Seven faulty docks must each fail in the expected lanes. One of them, a wall across the deck, passes the dock check and is only caught here. Ten headless runs on Godot 4.8 stable gave identical results. Packaged builds are untested. The player is a capsule with mask 1 until a real player scene exists.
 
 ## Release gate
 

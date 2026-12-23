@@ -11,6 +11,7 @@ Windows PowerShell (replace the example path)
     $env:GODOT = 'C:\Tools\Godot\Godot.exe'
     py -3 verify.py
     py -3 walk.py
+    py -3 negatives.py
     py -3 -m unittest -v
 
 Linux Mint / macOS (adjust for your binary)
@@ -18,9 +19,10 @@ Linux Mint / macOS (adjust for your binary)
     export GODOT="$(command -v godot4 || command -v godot)"
     python3 verify.py
     python3 walk.py
+    python3 negatives.py
     python3 -m unittest -v
 
-3. Expect DOCK 0/3, a diff changing disabled from true to false, DOCK 3/3 and PASS. The first failure is intentional. walk.py then walks a player over the fix and seven faulty docks. Expect eight ok lines and PASS. Re-run to confirm the source is unchanged. To view the scene, import game/project.godot in Godot and press F6 with dock.tscn open. The physics change is invisible. Keep this fixture unchanged for repeat runs.
+3. Expect DOCK 0/3, a diff changing disabled from true to false, DOCK 3/3 and PASS. The first failure is intentional. walk.py then walks a player over the fix and seven faulty docks. Expect eight ok lines and PASS. negatives.py runs the dock check on 15 healthy and faulty docks. Expect 15 ok lines and PASS. Re-run to confirm the source is unchanged. To view the scene, import game/project.godot in Godot and press F6 with dock.tscn open. The physics change is invisible. Keep this fixture unchanged for repeat runs.
    To keep a JSON record, add --report local-results/NAME.json to verify.py. The name must be new and inside local-results.
    To check a repair proposal against the saved scene, run proposals.py examples/enable-dock.json. It shows the diff and never writes. VALID means well formed, not tested.
 4. Missing executable? Check GODOT and run the binary with --version. Unexpected fixture? Compare against a fresh extraction. Editor resaves or CRLF conversion can change the expected bytes. Never overwrite your own work to reset a test.
