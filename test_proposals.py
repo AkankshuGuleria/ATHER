@@ -104,6 +104,32 @@ class CandidateTests(Case):
                 self.rejected(reason, proposals.candidate, scene, rebased(scene))
 
 
+    def test_hidden_duplicate_settings(self):
+        line = b"disabled = true\n"
+        for extra in (b"  disabled = true\n", b"\tdisabled = true\n", b'"disabled" = true\n',
+                      b"visible = true disabled = true\n", b"disabled=true\n"):
+            with self.subTest(extra=extra):
+                scene = SOURCE.replace(line, line + extra)
+                self.rejected("unsupported_property", proposals.candidate, scene, rebased(scene))
+
+    def test_unusual_headings(self):
+        for heading in (b'[node name = "Collision" type="CollisionShape3D" parent="Dock"]\n',
+                        b'[node name="Other" name="Collision" type="CollisionShape3D" parent="Dock"]\n'):
+            with self.subTest(heading=heading):
+                scene = SOURCE.replace(NODE, heading)
+                self.assertNotEqual(scene, SOURCE)
+                self.rejected("unsupported_scene_text", proposals.candidate, scene, rebased(scene))
+
+    def test_other_languages_and_line_endings(self):
+        line = b"disabled = true\n"
+        named = SOURCE.replace(line, line + 'metadata/note = "\u685f\u6a4b a = b"\n'.encode())
+        for scene in (named, SOURCE.replace(b"\n", b"\r\n")):
+            changed = proposals.candidate(scene, rebased(scene))
+            self.assertEqual(changed, scene.replace(b"disabled = true", b"disabled = false"))
+        broken = SOURCE.replace(line, line + b'metadata/note = "\xff"\n')
+        self.rejected("unsupported_scene_text", proposals.candidate, broken, rebased(broken))
+
+
 class LockTests(Case):
     def locks(self, *nodes):
         data = json.dumps({"schema": 1, "locked": {proposals.SCENE: nodes}}).encode()

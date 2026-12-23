@@ -76,6 +76,10 @@ def parse_locks(data):
     return locked.get(SCENE, [])
 
 
+def unquoted(line):
+    return re.sub(rb'"(?:\\.|[^"\\])*"', b'""', line)
+
+
 def sections(lines):
     """Return (kind, attributes, first line, end line) for each section of a text scene."""
     found = []
@@ -87,6 +91,9 @@ def sections(lines):
         if line.lstrip().startswith(b"[") and (not heading or heading[1] not in HEADINGS):
             raise Rejected("unsupported_scene_text")
         if heading:
+            keys = re.findall(rb"(\w+)=", unquoted(line))
+            if len(set(keys)) != len(keys) or re.search(rb"\s=|=\s", unquoted(line)):
+                raise Rejected("unsupported_scene_text")
             attributes = dict(re.findall(rb'(\w+)="([^"]*)"', heading[2]))
             found.append([heading[1], attributes, number, len(lines)])
             if len(found) > 1:
@@ -109,6 +116,10 @@ def candidate(source, proposal, locked=()):
     """Return the scene bytes with the one property changed, or raise Rejected."""
     if hashlib.sha256(source).hexdigest() != proposal["base_hash"]:
         raise Rejected("stale_base")
+    try:
+        source.decode()
+    except UnicodeDecodeError:
+        raise Rejected("unsupported_scene_text") from None
     lines = source.splitlines(keepends=True)
     parts = sections(lines)
     nodes = [(node_path(part[1]), part) for part in parts if part[0] == b"node"]
@@ -123,6 +134,12 @@ def candidate(source, proposal, locked=()):
     _, attributes, start, end = matches[0]
     if attributes.get(b"type") != b"CollisionShape3D":
         raise Rejected("wrong_node_type")
+
+    # Godot also reads indented, quoted and same-line settings, which could override
+    # the edited one. Accept only the plain form that the editor writes.
+    for line in lines[start + 1:end]:
+        if line.strip() and not re.fullmatch(rb"\w[\w/]* = [^=]+", unquoted(line)):
+            raise Rejected("unsupported_property")
 
     def values(name):
         found = [(number, re.fullmatch(name + rb"\s*=\s*(.*?)\s*", lines[number]))
@@ -181,4 +198,6 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    # Scene text may contain characters that the console cannot show.
+    sys.stdout.reconfigure(errors="backslashreplace")
     sys.exit(main())
