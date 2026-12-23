@@ -1,0 +1,250 @@
+@tool
+extends VBoxContainer
+# Read-only view of review.py. It runs the command, shows the evidence and
+# forgets it on Discard. It has no way to change the scene.
+
+const SCENE = "res://dock.tscn"
+const PROPOSAL = "examples/enable-dock.json"
+const ROWS = [["dock", "baseline"], ["walk", "baseline"], ["dock", "candidate"], ["walk", "candidate"]]
+const OUTCOMES = ["passed", "failed", "timed_out", "error", "skipped"]
+const NAMES = {"dock": "Dock check", "walk": "Player walk"}
+
+var evidence = {}
+var problem = ""
+var seen = {}
+var thread
+var discarded = false
+
+var path_edit = LineEdit.new()
+var check_button = Button.new()
+var discard_button = Button.new()
+var headline = Label.new()
+var facts = Label.new()
+var results = GridContainer.new()
+var diff = TextEdit.new()
+
+func _ready():
+    name = "AetherReview"
+    var bar = HBoxContainer.new()
+    var caption = Label.new()
+    caption.text = "Proposal file"
+    path_edit.text = PROPOSAL
+    path_edit.size_flags_horizontal = SIZE_EXPAND_FILL
+    path_edit.tooltip_text = "Relative to the AETHER folder, or a full path"
+    check_button.pressed.connect(start)
+    discard_button.text = "Discard"
+    discard_button.tooltip_text = "Forget this result. The scene is not touched."
+    discard_button.pressed.connect(discard)
+    for item in [caption, path_edit, check_button, discard_button]:
+        bar.add_child(item)
+    add_child(bar)
+    headline.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    add_child(headline)
+    facts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    add_child(facts)
+
+    var body = HSplitContainer.new()
+    body.size_flags_vertical = SIZE_EXPAND_FILL
+    # The table keeps its full width, so neither outcome can be cut off.
+    results.columns = 3
+    results.add_theme_constant_override("h_separation", 24)
+    diff.editable = false
+    diff.size_flags_horizontal = SIZE_EXPAND_FILL
+    diff.custom_minimum_size = Vector2(200, 120)
+    diff.placeholder_text = "The proposed change appears here"
+    body.add_child(results)
+    body.add_child(diff)
+    add_child(body)
+
+    var timer = Timer.new()
+    timer.timeout.connect(func(): if not evidence.is_empty(): refresh())
+    add_child(timer)
+    timer.start(1.0)
+    refresh()
+
+func _exit_tree():
+    if thread:
+        thread.wait_to_finish()
+        thread = null
+
+func start():
+    if thread:
+        return
+    evidence = {}
+    problem = ""
+    discarded = false
+    seen = fingerprint()
+    thread = Thread.new()
+    thread.start(run.bind(absolute(path_edit.text)))
+    refresh()
+
+func discard():
+    evidence = {}
+    problem = ""
+    discarded = true
+    refresh()
+
+func run(proposal):
+    var python = OS.get_environment("AETHER_PYTHON")
+    var arguments = ["-B", folder().path_join("review.py"), "--", proposal]
+    if python == "":
+        python = "py" if OS.get_name() == "Windows" else "python3"
+        if python == "py":
+            arguments.push_front("-3")
+    # Test with the same Godot that shows the result.
+    OS.set_environment("GODOT", OS.get_executable_path())
+    var output = []
+    var code = OS.execute(python, arguments, output)
+    finish.call_deferred(code, "".join(output))
+
+func finish(code, text):
+    if not thread:
+        return
+    thread.wait_to_finish()
+    thread = null
+    if not discarded:
+        evidence = read_evidence(code, text)
+        if evidence.is_empty():
+            problem = ("Python did not start. Set AETHER_PYTHON to its full path and restart Godot."
+                    if code == -1 else "review.py returned no usable evidence (exit code %d)." % code)
+    refresh()
+
+# Returns an empty dictionary unless the evidence is complete and agrees with itself.
+static func read_evidence(code, text):
+    var json = JSON.new()
+    if json.parse(text.strip_edges().get_slice("\n", text.strip_edges().get_slice_count("\n") - 1)) != OK:
+        return {}
+    var data = json.data
+    if not data is Dictionary or data.get("schema") != 1.0 or data.get("task") != "review":
+        return {}
+    if not data.get("status") in ["passed", "failed", "rejected", "error"]:
+        return {}
+    var checks = data.get("checks")
+    if not checks is Array or checks.size() != ROWS.size():
+        return {}
+    for i in ROWS.size():
+        var row = checks[i]
+        if not row is Dictionary or [row.get("check"), row.get("stage")] != ROWS[i]:
+            return {}
+        if not row.get("outcome") in OUTCOMES:
+            return {}
+    var proven = (checks[2].outcome == "passed" and checks[3].outcome == "passed"
+            and data.get("source_unchanged") == true)
+    if (data.status == "passed") != (code == 0) or (data.status == "passed" and not proven):
+        return {}
+    return data
+
+func folder():
+    return ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
+
+func absolute(path):
+    return folder().path_join(path) if path.is_relative_path() else path
+
+# Everything that decides a result. Any change makes the evidence stale.
+func fingerprint():
+    var found = {}
+    for path in [ProjectSettings.globalize_path(SCENE), absolute(path_edit.text),
+            folder().path_join("locks.json")]:
+        found[path] = FileAccess.get_sha256(path) if FileAccess.file_exists(path) else ""
+    return found
+
+func is_stale():
+    return not evidence.is_empty() and fingerprint() != seen
+
+func refresh():
+    var stale = is_stale()
+    check_button.text = "Recheck" if evidence or problem else "Check"
+    check_button.disabled = thread != null
+    discard_button.disabled = evidence.is_empty() and problem == "" and (thread == null or discarded)
+    headline.text = headline_text(stale)
+    colour(stale)
+    facts.text = facts_text()
+    facts.visible = facts.text != ""
+    var change = evidence.diff if evidence.get("diff") else ""
+    if diff.text != change:
+        diff.text = change
+        show_change()
+    for child in results.get_children():
+        results.remove_child(child)
+        child.queue_free()
+    if evidence.is_empty():
+        return
+    for text in ["", "Saved scene", "With the change"]:
+        add_cell(text)
+    for check in NAMES:
+        add_cell(NAMES[check])
+        for stage in ["baseline", "candidate"]:
+            var row = evidence.checks[ROWS.find([check, stage])]
+            add_cell(outcome_text(row, stale), "Left, centre, right: %s" % row.detail
+                    if check == "walk" and row.get("detail") else "")
+    add_cell("Checks passed")
+    for stage in ["baseline", "candidate"]:
+        var rows = evidence.checks.filter(func(row): return row.stage == stage)
+        var good = rows.filter(func(row): return row.outcome == "passed").size()
+        add_cell("stale" if stale else "%d of %d" % [good, rows.size()])
+
+func show_change():
+    # Scrolling works only after the new text has been laid out.
+    for frame in 2:
+        await get_tree().process_frame
+    # Skip the two file lines and find the changed property.
+    for line in range(2, diff.get_line_count()):
+        if diff.get_line(line).begins_with("-"):
+            diff.set_line_as_center_visible(line)
+            return
+
+func add_cell(text, tip = ""):
+    var label = Label.new()
+    label.text = text
+    if tip:
+        label.tooltip_text = tip
+        label.mouse_filter = Control.MOUSE_FILTER_STOP
+    results.add_child(label)
+
+# Colour only repeats what the text already says.
+func colour(stale):
+    var tone = ""
+    if problem or evidence.get("status") in ["failed", "error"]:
+        tone = "error_color"
+    elif evidence.get("status") == "passed":
+        tone = "success_color"
+    if stale or evidence.get("status") == "rejected":
+        tone = "warning_color"
+    if tone and has_theme_color(tone, "Editor"):
+        headline.add_theme_color_override("font_color", get_theme_color(tone, "Editor"))
+    else:
+        headline.remove_theme_color_override("font_color")
+
+func headline_text(stale):
+    if thread:
+        return "Discarded. Waiting for the running check to stop." if discarded else "CHECKING on temporary copies..."
+    if problem:
+        return "ERROR: " + problem
+    if evidence.is_empty():
+        return "No result. Press Check to test the proposal on a copy. Your scene is never changed."
+    if stale:
+        return "STALE: the scene, proposal or locks changed. Recheck before relying on this."
+    var reason = str(evidence.get("reason")).replace("_", " ")
+    match evidence.status:
+        "passed":
+            return "PASSED: the proposed change passes every check. It has not been applied."
+        "failed":
+            return "FAILED: %s." % reason
+        "rejected":
+            return "REJECTED: %s. No checks were run." % reason
+    return ("TIMED OUT: Godot did not finish." if reason == "engine timeout" else "ERROR: %s." % reason)
+
+func facts_text():
+    if evidence.is_empty() or not evidence.get("node"):
+        return ""
+    return "Set collision to %s on %s in %s\nRevision %s, proposed %s" % [
+        "enabled" if evidence.enabled else "disabled", evidence.node, evidence.scene,
+        evidence.base_hash.left(12), evidence.candidate_hash.left(12)]
+
+func outcome_text(row, stale):
+    var text = row.outcome.replace("_", " ")
+    if stale:
+        return "stale (was %s)" % text
+    if row.get("detail"):
+        text += " (%s)" % ("%d of 3 lanes" % row.detail.count("crossed") if row.check == "walk" else row.detail)
+    return text

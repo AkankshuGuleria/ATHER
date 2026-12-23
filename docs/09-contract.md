@@ -30,3 +30,9 @@ Manual locks live in an optional locks.json at the project root. A lock also cov
 
 ## Review panel
 Show task, revision and target above the single-property diff. Display separate baseline and candidate outcomes with the number of checks. Use explicit labels for skipped, stale and timed out. Offer recheck and discard. Add apply only after A05 passes recovery tests.
+
+review.py supplies the evidence as one JSON line. It runs the dock check and the player walk on the saved scene (baseline) and on the change (candidate). Each check is passed, failed, timed_out, error or skipped. Only a candidate that passes both, with the scene unchanged, is passed and exits zero.
+
+Status and reason. passed: null. failed: candidate_failed, source_changed. rejected: an A02 reason code, with every check skipped. error: engine_unavailable, engine_timeout, engine_error, runner_error. With --report the same record is saved below local-results without the diff.
+
+The panel marks a result stale when the scene, proposal or locks.json changes on disk. Unsaved editor changes are not tested. It shows nothing from evidence that is damaged or contradicts itself. The panel is tested only on Godot 4.8 and uses its EditorDock class, which older versions may lack.

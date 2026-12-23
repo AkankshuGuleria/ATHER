@@ -4,7 +4,7 @@ A06,M1,QA,Player traversal,A00,Fixed route crosses dock and fails with collider 
 A01,M1,Tools,Optional JSON evidence,A00,Run schema and timeout tests pass with safe output paths,Reviewed
 A02,M1,Tools,Typed collision proposal,A01,Unknown keys and stale hashes and locked nodes rejected,Reviewed
 A03,M1,QA,Add negative fixtures,A02,Wrong body and off-edge hits and moved dock fail correctly,Reviewed
-A04,M1,Editor,Read-only review panel,A03,Show diff and evidence and discard with no source writes,Queued
+A04,M1,Editor,Read-only review panel,A03,Show diff and evidence and discard with no source writes,Built and awaiting review
 A05,M2,Core,Single-file apply and restore,A04,Concurrent edits preserved and interrupted writes recover,Queued
 A07,M2,Tools,Scene dependency index,A06,Manual resave invalidates stale relations,Queued
 A08,M2,AI,Optional planner adapter,A07,Offline fixture and mock planner share validators,Queued

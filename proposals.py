@@ -165,12 +165,8 @@ def candidate(source, proposal, locked=()):
     return b"".join(lines)
 
 
-def review(path):
-    """Return the saved scene and its candidate for a proposal file."""
-    try:
-        data = Path(path).read_bytes()
-    except OSError:
-        raise Rejected("unreadable_proposal") from None
+def check(data):
+    """Return the proposal, the saved scene and its candidate."""
     proposal = parse(data)
     try:
         locks = LOCKS.read_bytes()
@@ -179,7 +175,7 @@ def review(path):
     except OSError:
         raise Rejected("invalid_locks") from None
     source = (GAME / "dock.tscn").read_bytes()
-    return source, candidate(source, proposal, parse_locks(locks))
+    return proposal, source, candidate(source, proposal, parse_locks(locks))
 
 
 def main(argv=None):
@@ -187,7 +183,11 @@ def main(argv=None):
     parser.add_argument("proposal", metavar="FILE", help="proposal in JSON")
     args = parser.parse_args(argv)
     try:
-        source, changed = review(args.proposal)
+        try:
+            data = Path(args.proposal).read_bytes()
+        except OSError:
+            raise Rejected("unreadable_proposal") from None
+        _, source, changed = check(data)
     except Rejected as reason:
         print(f"REJECTED | {reason} | nothing written")
         return 1

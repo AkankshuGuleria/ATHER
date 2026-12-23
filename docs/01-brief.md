@@ -12,7 +12,7 @@ From a failing scene, produce a small editable proposal, a reproducible test and
 
 ## What exists today
 
-The included Dock Lab reproduces a disabled collider. A Python runner changes one property in a temporary copy. Godot checks three stations along the deck before and after. This is a scripted experiment. The assistant, approval panel and automatic diagnosis are planned.
+The included Dock Lab reproduces a disabled collider. A Python runner changes one property in a temporary copy. Godot checks three stations along the deck before and after. This is a scripted experiment. A read-only editor panel shows the evidence for one proposal. The assistant, approval and automatic diagnosis are planned.
 
 ## The first release decision
 
