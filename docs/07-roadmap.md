@@ -1,0 +1,19 @@
+# From lab to pilot
+
+Use the backlog as the working plan. Each milestone ends in a demonstration that can fail.
+
+## M0 and first session
+
+Run the dock check twice and the unit tests. Read the diff. Start A01 by recording the same evidence as JSON. Mock a timeout and confirm that failure remains visible. Commit only after reviewing the changes.
+
+## M1 • Review only
+
+Review A06, the traversal check, then complete A01 to A04. Validate structured proposals against saved scenes. Show the target, exact diff, before and after results and a discard action in a read-only Godot panel. Demo a wrong proposal that the checker rejects.
+
+## M2 • Controlled editing
+
+Complete A05 and A07 to A09. Demonstrate apply, interruption and restore. Add dependency invalidation. Compare the deterministic rule with a mock planner. Benchmark the rendered route. Keep each capability behind its own switch.
+
+## M3 • Private pilot
+
+Complete A10 and A11. Export a clean offline build. Observe five developers. Decide whether to extend the workflow to missing triggers or navigation gaps. Re-estimate effort after each milestone using time recorded per accepted ticket.

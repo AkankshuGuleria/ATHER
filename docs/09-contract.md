@@ -1,0 +1,24 @@
+# Proposed M1 interfaces
+
+A01 report example (illustrative values, hashes abbreviated). Use UTC timestamps and complete SHA-256 values in real reports.
+
+    {"schema":1,"task":"dock","started_utc":"2026-12-23T12:00:00Z",
+     "engine":"4.8.stable","fixture":"game/dock.tscn",
+     "source_hash":"abc","candidate_hash":"def","source_unchanged":true,
+     "checks":[{"stage":"baseline","hits":0,"exit":1},
+               {"stage":"candidate","hits":3,"exit":0}],
+     "status":"passed","reason":null}
+
+Status is passed, failed or error. Failed means an observed mismatch. Error means missing prerequisites, timeout or runner failure. Use null for unavailable fields and a stable reason code. Do not record raw stderr. Only passed returns exit zero. If report creation fails return nonzero. Create exclusively below local-results. Never follow links outside it.
+
+Reason codes. Failed: baseline_mismatch, candidate_mismatch, source_changed. Error: engine_unavailable, engine_timeout, engine_error, unexpected_fixture, runner_error. A rejected report path exits 2 before the engine starts and writes nothing.
+
+A02 proposal example
+
+    {"schema":1,"op":"set_collision_enabled","scene":"game/dock.tscn",
+     "node":"Dock/Collision","enabled":true,"base_hash":"abc"}
+
+For M1 allow only this scene, node, operation and an actual boolean. Map enabled to the inverse of Godot disabled. Reject duplicate keys, unknown fields, mismatched hash, locked targets and ambiguous paths. A proposal cannot specify its own verifier. M1 never writes the source.
+
+## Review panel
+Show task, revision and target above the single-property diff. Display separate baseline and candidate outcomes with the number of checks. Use explicit labels for skipped, stale and timed out. Offer recheck and discard. Add apply only after A05 passes recovery tests.

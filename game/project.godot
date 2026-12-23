@@ -1,0 +1,6 @@
+config_version=5
+[application]
+config/name="AETHER | Dock Lab"
+run/main_scene="res://dock.tscn"
+[rendering]
+renderer/rendering_method="gl_compatibility"

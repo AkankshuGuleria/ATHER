@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+[sub_resource type="BoxMesh" id="Deck"]
+size = Vector3(4, 0.4, 10)
+
+[sub_resource type="BoxShape3D" id="Collider"]
+size = Vector3(4, 0.4, 10)
+
+[sub_resource type="StandardMaterial3D" id="Wood"]
+albedo_color = Color(0.58, 0.32, 0.14, 1)
+
+[sub_resource type="StandardMaterial3D" id="Sea"]
+albedo_color = Color(0.02, 0.28, 0.35, 1)
+
+[sub_resource type="PlaneMesh" id="Plane"]
+size = Vector2(60, 60)
+
+[node name="Lab" type="Node3D"]
+
+[node name="Dock" type="StaticBody3D" parent="."]
+
+[node name="Surface" type="MeshInstance3D" parent="Dock"]
+mesh = SubResource("Deck")
+material_override = SubResource("Wood")
+
+[node name="Collision" type="CollisionShape3D" parent="Dock"]
+shape = SubResource("Collider")
+disabled = true
+
+[node name="Water" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.7, 0)
+mesh = SubResource("Plane")
+material_override = SubResource("Sea")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-60, -30, 0)
+
+[node name="Camera" type="Camera3D" parent="."]
+position = Vector3(7, 8, 10)
+rotation_degrees = Vector3(-33, 35, 0)
