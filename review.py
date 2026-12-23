@@ -1,6 +1,7 @@
-"""Test one proposal on temporary copies and print the evidence. Never writes the scene.
+"""Test one proposal on copies of the whole project and print the evidence.
 
-Run only on the bundled fixture. Temporary copies are not a sandbox.
+Never writes the scene. The project's own scripts run during a test, so the project has to
+be trusted once with --trust. Temporary copies are not a sandbox.
 """
 import argparse
 from datetime import datetime, timezone
@@ -11,7 +12,8 @@ from pathlib import Path
 import subprocess
 import sys
 
-import negatives
+import engine
+import project
 import proposals
 import verify
 import walk
@@ -31,27 +33,30 @@ def new_evidence():
             "status": "error", "reason": "runner_error"}
 
 
-def dock(scene):
-    hits = negatives.stations(scene)
+def dock(folder):
+    hits = verify.parse(*engine.check(folder, "check.gd"))
     return hits == 3, f"{hits} of 3 stations"
 
 
-def traverse(scene):
-    lanes = walk.walk(scene)
+def traverse(folder):
+    lanes = walk.parse(*engine.check(folder, "walk.gd"))
     return lanes == ("crossed",) * 3, " ".join(lanes)
 
 
-def check_all(evidence, scenes):
+def check_all(evidence, folders):
     """Run every check in order. An engine problem leaves the rest skipped."""
     for row in evidence["checks"]:
         run = dock if row["check"] == "dock" else traverse
         try:
-            passed, row["detail"] = run(scenes[row["stage"]])
+            passed, row["detail"] = run(folders[row["stage"]])
         except subprocess.TimeoutExpired:
             row["outcome"], evidence["reason"] = "timed_out", "engine_timeout"
             return
         except OSError:
             row["outcome"], evidence["reason"] = "error", "engine_unavailable"
+            return
+        except engine.LoadFailed:
+            row["outcome"], evidence["reason"] = "error", "scene_not_loaded"
             return
         except RuntimeError:
             row["outcome"], evidence["reason"] = "error", "engine_error"
@@ -78,7 +83,16 @@ def review(path):
     evidence["candidate_hash"] = hashlib.sha256(candidate).hexdigest()
     evidence["diff"] = "".join(difflib.unified_diff(
         source.decode().splitlines(True), candidate.decode().splitlines(True), "saved", "proposed"))
-    check_all(evidence, {"baseline": source, "candidate": candidate})
+    # Checked after the proposal, so the developer sees the change before trusting anything.
+    if not project.trusted(verify.GAME):
+        evidence.update(status="rejected", reason="untrusted_project")
+        return evidence
+    try:
+        with project.staged(verify.GAME, "dock.tscn",
+                            {"baseline": source, "candidate": candidate}) as folders:
+            check_all(evidence, folders)
+    except project.ProjectError as reason:
+        evidence["reason"] = str(reason)
     evidence["source_unchanged"] = source == (verify.GAME / "dock.tscn").read_bytes()
     if not evidence["source_unchanged"]:
         evidence.update(status="failed", reason="source_changed")
@@ -90,12 +104,17 @@ def main(argv=None):
     parser.add_argument("proposal", metavar="FILE", help="proposal in JSON")
     parser.add_argument("--report", metavar="PATH",
                         help="also write a new JSON record, without the diff, below local-results")
+    parser.add_argument("--trust", action="store_true",
+                        help="remember that you trust this project. Its scripts run during a "
+                             "test and can do anything your user account can")
     args = parser.parse_args(argv)
     if args.report is not None:
         try:
             verify.report_path(args.report)
         except (OSError, ValueError) as error:
             parser.error(str(error))
+    if args.trust:
+        project.trust(verify.GAME)
     evidence = review(args.proposal)
     if args.report is not None:
         # Reports leave out project content.

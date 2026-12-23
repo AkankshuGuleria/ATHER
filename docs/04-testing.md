@@ -22,6 +22,10 @@ negatives.py runs the dock check on two healthy docks, which must pass, and thir
 
 walk.py runs this route headlessly in lanes at x = -1.5, 0 and 1.5. A lane must stand on Dock at z = 4, 0 and -4 and finish within ten seconds. The fix must cross in every lane. Seven faulty docks must each fail in the expected lanes. One of them, a wall across the deck, passes the dock check and is only caught here. Ten headless runs on Godot 4.8 stable gave identical results. Packaged builds are untested. The player is a capsule with mask 1 until a real player scene exists.
 
+## Project check
+
+check_projects.py runs review.py on ten small projects built around the dock. Eight must pass: the plain dock, a script file, a sub-scene, an autoload, an autoload stored by uid, an image texture, a named class and a game that saves a file. Two broken projects, one with a missing script and one with a damaged image, must stop with an error. Every source file must keep its bytes. These are small made-up projects. No real third-party game has been tested.
+
 ## Release gate
 
 Require a passing positive case, all deliberate defects detected, a successful offline export smoke test and a restored preimage after interrupted apply. Fail closed on missing evidence, engine errors and timeouts. Never count a skipped test as passing.

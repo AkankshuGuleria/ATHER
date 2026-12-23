@@ -1,5 +1,6 @@
 """Run only on the trusted bundled fixture. Temporary copies are not a sandbox."""
 import argparse
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import difflib
 import hashlib
@@ -11,6 +12,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+import engine
 
 ROOT = Path(__file__).resolve().parent
 GAME = ROOT / "game"
@@ -62,33 +65,49 @@ def save(record, text):
         file.write(data)
 
 
+@contextmanager
+def isolated(scene, script):
+    """Yield a copy that holds only this scene and one check. It has no other project files."""
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        for name in ("project.godot", script):
+            shutil.copyfile(GAME / name, folder / name)
+        (folder / "dock.tscn").write_bytes(scene)
+        yield folder
+
+
+def parse(log, code):
+    """Return the passing stations. Raise unless the evidence is complete and consistent."""
+    hits = re.findall(r"^DOCK ([0-3])/3$", log, re.MULTILINE)
+    if "ERROR:" in log or len(hits) != 1 or code != (0 if hits[0] == "3" else 1):
+        raise RuntimeError("Unexpected physics result or engine error")
+    return int(hits[0])
+
+
 def test(folder, stage, record):
     check = {"stage": stage, "hits": None, "exit": None}
     record["checks"].append(check)
     try:
-        result = subprocess.run([os.getenv("GODOT", "godot"), "--headless", "--path",
-                                 str(folder), "--script", "res://check.gd"],
-                                capture_output=True, encoding="utf-8",
-                                errors="backslashreplace", timeout=30)
+        log, code = engine.check(folder, "check.gd")
     except subprocess.TimeoutExpired:
         record["reason"] = "engine_timeout"
         raise
     except OSError:
         record["reason"] = "engine_unavailable"
         raise
-    log = result.stdout + result.stderr
+    except engine.LoadFailed:
+        record["reason"] = "engine_error"
+        raise
     print(log.strip())
-    check["exit"] = result.returncode
+    check["exit"] = code
     version = re.search(r"^Godot Engine v([\w.]+)", log, re.MULTILINE)
     if version:
         record["engine"] = version[1]
-    hits = re.findall(r"^DOCK ([0-3])/3$", log, re.MULTILINE)
-    if len(hits) == 1:
-        check["hits"] = int(hits[0])
-    if ("ERROR:" in log or check["hits"] is None
-            or result.returncode != (0 if check["hits"] == 3 else 1)):
+    try:
+        check["hits"] = parse(log, code)
+    except RuntimeError:
         record["reason"] = "engine_error"
-        raise RuntimeError("Unexpected physics result or engine error")
+        raise
     if check["hits"] != EXPECTED[stage]:
         record.update(status="failed", reason=f"{stage}_mismatch")
         raise RuntimeError("Unexpected physics result or engine error")
@@ -104,14 +123,11 @@ def run(record):
         raise
     record["candidate_hash"] = hashlib.sha256(candidate).hexdigest()
     try:
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp)
-            for name in ("project.godot", "check.gd", "dock.tscn"):
-                shutil.copyfile(GAME / name, folder / name)
+        with isolated(source, "check.gd") as folder:
             test(folder, "baseline", record)
-            print("".join(difflib.unified_diff(source.decode().splitlines(True),
-                            candidate.decode().splitlines(True), "baseline", "candidate")))
-            (folder / "dock.tscn").write_bytes(candidate)
+        print("".join(difflib.unified_diff(source.decode().splitlines(True),
+                        candidate.decode().splitlines(True), "baseline", "candidate")))
+        with isolated(candidate, "check.gd") as folder:
             test(folder, "candidate", record)
     finally:
         record["source_unchanged"] = source == (GAME / "dock.tscn").read_bytes()

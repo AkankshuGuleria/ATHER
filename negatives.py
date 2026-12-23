@@ -2,13 +2,9 @@
 
 Run only on the bundled fixture. Temporary copies are not a sandbox.
 """
-import contextlib
-import io
-from pathlib import Path
-import shutil
 import sys
-import tempfile
 
+import engine
 import verify
 from walk import BODY, add_box, fixtures, resize, swap
 
@@ -46,21 +42,9 @@ def table(source):
 
 
 def stations(scene):
-    """Return how many stations pass, judged by the same code as verify.py."""
-    record = verify.new_record()
-    with tempfile.TemporaryDirectory() as tmp:
-        folder = Path(tmp)
-        for name in ("project.godot", "check.gd"):
-            shutil.copyfile(verify.GAME / name, folder / name)
-        (folder / "dock.tscn").write_bytes(scene)
-        with contextlib.redirect_stdout(io.StringIO()):
-            try:
-                verify.test(folder, "candidate", record)
-            except RuntimeError:
-                # An engine error is not evidence that the fault was detected.
-                if record["reason"] != "candidate_mismatch":
-                    raise
-    return record["checks"][0]["hits"]
+    """Return how many stations pass. An engine error is not a detected fault, so it raises."""
+    with verify.isolated(scene, "check.gd") as folder:
+        return verify.parse(*engine.check(folder, "check.gd"))
 
 
 def main():

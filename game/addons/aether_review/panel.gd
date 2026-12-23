@@ -1,7 +1,8 @@
 @tool
 extends VBoxContainer
 # Read-only view of review.py. It runs the command, shows the evidence and
-# forgets it on Discard. It has no way to change the scene.
+# forgets it on Discard. It has no way to change the scene. The first check of a
+# project waits for the developer to trust it, because its scripts will run.
 
 const SCENE = "res://dock.tscn"
 const PROPOSAL = "examples/enable-dock.json"
@@ -18,6 +19,7 @@ var discarded = false
 var path_edit = LineEdit.new()
 var check_button = Button.new()
 var discard_button = Button.new()
+var trust_button = Button.new()
 var headline = Label.new()
 var facts = Label.new()
 var results = GridContainer.new()
@@ -32,10 +34,13 @@ func _ready():
     path_edit.size_flags_horizontal = SIZE_EXPAND_FILL
     path_edit.tooltip_text = "Relative to the AETHER folder, or a full path"
     check_button.pressed.connect(start)
+    trust_button.text = "Trust project and check"
+    trust_button.tooltip_text = "Remembered for this project folder. Delete local-trust.json to undo."
+    trust_button.pressed.connect(start.bind(true))
     discard_button.text = "Discard"
     discard_button.tooltip_text = "Forget this result. The scene is not touched."
     discard_button.pressed.connect(discard)
-    for item in [caption, path_edit, check_button, discard_button]:
+    for item in [caption, path_edit, check_button, trust_button, discard_button]:
         bar.add_child(item)
     add_child(bar)
     headline.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -67,7 +72,7 @@ func _exit_tree():
         thread.wait_to_finish()
         thread = null
 
-func start():
+func start(trust = false):
     if thread:
         return
     evidence = {}
@@ -75,7 +80,7 @@ func start():
     discarded = false
     seen = fingerprint()
     thread = Thread.new()
-    thread.start(run.bind(absolute(path_edit.text)))
+    thread.start(run.bind(absolute(path_edit.text), trust))
     refresh()
 
 func discard():
@@ -84,9 +89,12 @@ func discard():
     discarded = true
     refresh()
 
-func run(proposal):
+func run(proposal, trust):
     var python = OS.get_environment("AETHER_PYTHON")
-    var arguments = ["-B", folder().path_join("review.py"), "--", proposal]
+    var arguments = ["-B", folder().path_join("review.py")]
+    if trust:
+        arguments.append("--trust")
+    arguments.append_array(["--", proposal])
     if python == "":
         python = "py" if OS.get_name() == "Windows" else "python3"
         if python == "py":
@@ -151,10 +159,14 @@ func fingerprint():
 func is_stale():
     return not evidence.is_empty() and fingerprint() != seen
 
+func needs_trust():
+    return evidence.get("reason") == "untrusted_project"
+
 func refresh():
     var stale = is_stale()
     check_button.text = "Recheck" if evidence or problem else "Check"
     check_button.disabled = thread != null
+    trust_button.visible = needs_trust()
     discard_button.disabled = evidence.is_empty() and problem == "" and (thread == null or discarded)
     headline.text = headline_text(stale)
     colour(stale)
@@ -230,6 +242,9 @@ func headline_text(stale):
             return "PASSED: the proposed change passes every check. It has not been applied."
         "failed":
             return "FAILED: %s." % reason
+        "rejected" when needs_trust():
+            return ("TRUST NEEDED: a check runs this project's own scripts on a copy. They can do anything "
+                    + "your user account can. Nothing has run yet.")
         "rejected":
             return "REJECTED: %s. No checks were run." % reason
     return ("TIMED OUT: Godot did not finish." if reason == "engine timeout" else "ERROR: %s." % reason)

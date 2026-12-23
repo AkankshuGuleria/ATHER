@@ -13,7 +13,12 @@ func _initialize():
     run.call_deferred()
 
 func run():
-    var lab = load("res://dock.tscn").instantiate()
+    var scene = load("res://dock.tscn")
+    if scene == null:
+        print("LOAD FAILED")
+        quit(2)
+        return
+    var lab = scene.instantiate()
     root.add_child(lab)
     await physics_frame
     await physics_frame

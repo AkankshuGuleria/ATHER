@@ -20,7 +20,12 @@ func _initialize():
     run.call_deferred()
 
 func run():
-    var lab = load("res://dock.tscn").instantiate()
+    var scene = load("res://dock.tscn")
+    if scene == null:
+        print("LOAD FAILED")
+        quit(2)
+        return
+    var lab = scene.instantiate()
     root.add_child(lab)
     var dock = lab.get_node("Dock")
     var water = lab.get_node("Water").global_position.y

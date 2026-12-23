@@ -2,3 +2,4 @@ game/.godot/
 __pycache__/
 .env
 local-results/
+local-trust.json

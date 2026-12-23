@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from unittest import mock
 
+import engine
+import project
 import proposals
 import review
 import verify
@@ -17,11 +19,31 @@ EXAMPLE = verify.ROOT / "examples" / "enable-dock.json"
 CROSSED, FELL = ("crossed",) * 3, ("fell",) * 3
 
 
+def engine_check(stations, lanes, seen):
+    """Stand in for the engine. Record the tested scenes and reply in Godot's format."""
+    replies = {"check.gd": iter(stations), "walk.gd": iter(lanes)}
+
+    def check(folder, script):
+        seen.append((script, (folder / "dock.tscn").read_bytes()))
+        reply = next(replies[script])
+        if isinstance(reply, Exception):
+            raise reply
+        if script == "check.gd":
+            return f"DOCK {reply}/3\n", 0 if reply == 3 else 1
+        return f"WALK {' '.join(reply)}\n", 0 if reply == CROSSED else 1
+    return mock.patch("engine.check", side_effect=check)
+
+
 class ReviewTests(unittest.TestCase):
+    def setUp(self):
+        self.trust = mock.patch("project.trusted", return_value=True)
+        self.trust.start()
+        self.addCleanup(mock.patch.stopall)
+
     def go(self, stations=(0, 3), lanes=(FELL, CROSSED), path=EXAMPLE):
-        with mock.patch("negatives.stations", side_effect=stations) as self.stations:
-            with mock.patch("walk.walk", side_effect=lanes) as self.walk:
-                return review.review(path)
+        self.seen = []
+        with engine_check(stations, lanes, self.seen):
+            return review.review(path)
 
     def outcomes(self, evidence):
         return [row["outcome"] for row in evidence["checks"]]
@@ -41,8 +63,8 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(evidence["proposal_hash"], hashlib.sha256(EXAMPLE.read_bytes()).hexdigest())
         self.assertIn("-disabled = true\n+disabled = false\n", evidence["diff"])
         self.assertTrue(evidence["source_unchanged"])
-        self.assertEqual([call.args[0] for call in self.stations.call_args_list], [SOURCE, fixed])
-        self.assertEqual([call.args[0] for call in self.walk.call_args_list], [SOURCE, fixed])
+        self.assertEqual(self.seen, [("check.gd", SOURCE), ("walk.gd", SOURCE),
+                                     ("check.gd", fixed), ("walk.gd", fixed)])
 
     def test_either_failing_check_fails(self):
         for stations, lanes in (((0, 2), (FELL, CROSSED)), ((0, 3), (FELL, ("late",) * 3))):
@@ -57,19 +79,48 @@ class ReviewTests(unittest.TestCase):
             evidence = self.go(path=path)
         self.assertEqual((evidence["status"], evidence["reason"]), ("rejected", "stale_base"))
         self.assertEqual(self.outcomes(evidence), ["skipped"] * 4)
-        self.stations.assert_not_called()
-        self.walk.assert_not_called()
+        self.assertEqual(self.seen, [])
         self.assertEqual(self.go(path=Path("none.json"))["reason"], "unreadable_proposal")
 
     def test_engine_problems_skip_the_rest(self):
         for problem, outcome, reason in (
                 (subprocess.TimeoutExpired("godot", 30), "timed_out", "engine_timeout"),
                 (FileNotFoundError(), "error", "engine_unavailable"),
+                (engine.LoadFailed(), "error", "scene_not_loaded"),
                 (RuntimeError(), "error", "engine_error")):
             with self.subTest(reason=reason):
                 evidence = self.go(stations=(0, problem))
                 self.assertEqual((evidence["status"], evidence["reason"]), ("error", reason))
                 self.assertEqual(self.outcomes(evidence), ["failed", "failed", outcome, "skipped"])
+
+    def test_untrusted_project_runs_nothing(self):
+        with mock.patch("project.trusted", return_value=False), \
+                mock.patch("project.staged") as staged:
+            evidence = self.go()
+        self.assertEqual((evidence["status"], evidence["reason"]), ("rejected", "untrusted_project"))
+        self.assertEqual(self.outcomes(evidence), ["skipped"] * 4)
+        self.assertIn("+disabled = false", evidence["diff"])
+        self.assertEqual(self.seen, [])
+        staged.assert_not_called()
+
+    def test_copy_problems_are_errors(self):
+        for reason in ("project_has_links", "import_timeout"):
+            with self.subTest(reason=reason), \
+                    mock.patch("project.staged", side_effect=project.ProjectError(reason)):
+                evidence = self.go()
+                self.assertEqual((evidence["status"], evidence["reason"]), ("error", reason))
+                self.assertEqual(self.outcomes(evidence), ["skipped"] * 4)
+
+    def test_trust_option_is_remembered(self):
+        self.trust.stop()
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(project, "TRUST", Path(tmp) / "trust.json"), \
+                engine_check((0, 3) * 2, (FELL, CROSSED) * 2, []), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(review.main([str(EXAMPLE)]), 1)
+            self.assertFalse(project.TRUST.exists())
+            self.assertEqual(review.main([str(EXAMPLE), "--trust"]), 0)
+            self.assertEqual(review.main([str(EXAMPLE)]), 0)
 
     def test_source_change_is_not_a_pass(self):
         with mock.patch.object(proposals, "GAME", verify.GAME), tempfile.TemporaryDirectory() as tmp:
@@ -83,8 +134,7 @@ class ReviewTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             results = Path(tmp).resolve() / "local-results"
             with mock.patch.object(verify, "RESULTS", results), \
-                    mock.patch("negatives.stations", side_effect=(0, 3, 0, 1)), \
-                    mock.patch("walk.walk", side_effect=(FELL, CROSSED) * 2), \
+                    engine_check((0, 3, 0, 1), (FELL, CROSSED) * 2, []), \
                     contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(review.main([str(EXAMPLE), "--report", str(results / "a.json")]), 0)
                 self.assertEqual(review.main([str(EXAMPLE)]), 1)

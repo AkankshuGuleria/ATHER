@@ -22,6 +22,10 @@ func shown(node, kind):
         found.append_array(shown(child, kind))
     return found
 
+func offered():
+    return [panel.check_button, panel.trust_button, panel.discard_button].filter(
+            func(button): return button.is_visible_in_tree()).map(func(button): return button.text)
+
 func settle():
     for i in 2400:
         if not panel.thread:
@@ -52,7 +56,7 @@ func run():
     var proposal = FileAccess.get_file_as_string(example)
 
     expect("starts empty", panel.headline.text.begins_with("No result"))
-    expect("only check and discard", shown(panel, Button) == ["Check", "Discard"])
+    expect("only check and discard", offered() == ["Check", "Discard"])
 
     # Evidence that is missing, damaged or contradicts itself is never shown.
     var good = sample("passed", null, ["failed", "failed", "passed", "passed"])
@@ -78,6 +82,19 @@ func run():
     # A real check of the example.
     panel.start()
     expect("busy", panel.headline.text.begins_with("CHECKING") and panel.check_button.disabled)
+    await settle()
+    expect("no button beyond the known ones", shown(panel, Button).size() == 3)
+    expect("trust asked first", panel.headline.text.begins_with("TRUST NEEDED"))
+    expect("change shown before trusting", "-disabled = true\n+disabled = false" in panel.diff.text)
+    expect("nothing ran untrusted", shown(panel.results, Label).count("skipped") == 4)
+    expect("trust offered", offered() == ["Recheck", "Trust project and check", "Discard"])
+    panel.start()
+    await settle()
+    expect("checking again does not trust", panel.headline.text.begins_with("TRUST NEEDED"))
+    panel.trust_button.pressed.emit()
+    await settle()
+    expect("trust button gone", offered() == ["Recheck", "Discard"])
+    panel.start()
     await settle()
     expect("real pass", panel.headline.text.begins_with("PASSED"))
     expect("target shown", "Dock/Collision in game/dock.tscn" in panel.facts.text)

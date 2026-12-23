@@ -2,14 +2,10 @@
 
 Run only on the bundled fixture. Temporary copies are not a sandbox.
 """
-import os
-from pathlib import Path
-import shutil
-import subprocess
 import sys
-import tempfile
 
-from verify import GAME, proposal
+import engine
+from verify import GAME, isolated, proposal
 
 OUTCOMES = {"crossed", "fell", "missed", "late"}
 SIZE = (b'[sub_resource type="BoxShape3D" id="Collider"]\nsize = Vector3(', b"4, 0.4, 10")
@@ -72,17 +68,8 @@ def parse(log, returncode):
 
 
 def walk(scene):
-    with tempfile.TemporaryDirectory() as tmp:
-        folder = Path(tmp)
-        for name in ("project.godot", "walk.gd"):
-            shutil.copyfile(GAME / name, folder / name)
-        (folder / "dock.tscn").write_bytes(scene)
-        # A fixed frame rate gives one physics step per frame, independent of machine speed.
-        result = subprocess.run([os.getenv("GODOT", "godot"), "--headless", "--fixed-fps", "60",
-                                 "--path", str(folder), "--script", "res://walk.gd"],
-                                capture_output=True, encoding="utf-8", errors="replace",
-                                timeout=30)
-    return parse(result.stdout + result.stderr, result.returncode)
+    with isolated(scene, "walk.gd") as folder:
+        return parse(*engine.check(folder, "walk.gd"))
 
 
 def main():

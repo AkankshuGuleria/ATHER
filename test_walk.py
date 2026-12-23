@@ -43,7 +43,7 @@ class ParseTests(unittest.TestCase):
 
 class RunnerTests(unittest.TestCase):
     def test_timeout_is_not_a_pass(self):
-        with mock.patch("walk.subprocess.run", side_effect=subprocess.TimeoutExpired("godot", 30)):
+        with mock.patch("engine.subprocess.run", side_effect=subprocess.TimeoutExpired("godot", 30)):
             with self.assertRaises(subprocess.TimeoutExpired):
                 walk.main()
 

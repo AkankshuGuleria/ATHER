@@ -1,27 +1,17 @@
 """Test the editor panel in real Godot, inside a temporary copy of the project."""
 from concurrent.futures import ThreadPoolExecutor
-import os
 from pathlib import Path
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 
+import engine
 from verify import ROOT
-
-GODOT = os.getenv("GODOT", "godot")
-
-
-def godot(game, *arguments):
-    result = subprocess.run([GODOT, "--headless", "--path", str(game), *arguments],
-                            capture_output=True, encoding="utf-8", errors="backslashreplace",
-                            timeout=120)
-    return result.returncode, result.stdout + result.stderr
 
 
 def copy(folder):
-    """Copy only what the panel needs, without editor caches or saved reports."""
+    """Copy AETHER without editor caches, saved reports or earlier trust."""
     folder.mkdir()
     for file in ROOT.glob("*.py"):
         shutil.copyfile(file, folder / file.name)
@@ -33,7 +23,7 @@ def copy(folder):
 def behaviour(folder):
     game = copy(folder)
     shutil.copyfile(ROOT / "panel_test.gd", game / "panel_test.gd")
-    code, log = godot(game, "--script", "res://panel_test.gd")
+    log, code = engine.run(game, "--script", "res://panel_test.gd", timeout=120)
     # The final case starts a missing program on purpose, so only script errors count.
     score = re.findall(r"^PANEL (\d+)/(\d+)$", log, re.MULTILINE)
     good = code == 0 and len(score) == 1 and score[0][0] == score[0][1] and "SCRIPT ERROR" not in log
@@ -49,7 +39,7 @@ def loads(folder):
     plugin.write_text(text.replace("    add_dock(dock)\n", "    add_dock(dock)\n"
                                    "    print(\"DOCK ADDED \", dock.is_inside_tree())\n"),
                       encoding="utf-8", newline="\n")
-    code, log = godot(game, "--editor", "--quit-after", "60")
+    log, code = engine.run(game, "--editor", "--quit-after", "60", timeout=120)
     good = (code == 0 and "DOCK ADDED true" in log and "ERROR" not in log
             and before == (game / "dock.tscn").read_bytes())
     return good, log

@@ -29,10 +29,18 @@ Manual locks live in an optional locks.json at the project root. A lock also cov
     {"schema":1,"locked":{"game/dock.tscn":["Dock/Collision"]}}
 
 ## Review panel
-Show task, revision and target above the single-property diff. Display separate baseline and candidate outcomes with the number of checks. Use explicit labels for skipped, stale and timed out. Offer recheck and discard. Add apply only after A05 passes recovery tests.
+Show task, revision and target above the single-property diff. Display separate baseline and candidate outcomes with the number of checks. Use explicit labels for skipped, stale and timed out. Offer recheck, discard and a one-time trust step. Add apply only after A05 passes recovery tests.
 
 review.py supplies the evidence as one JSON line. It runs the dock check and the player walk on the saved scene (baseline) and on the change (candidate). Each check is passed, failed, timed_out, error or skipped. Only a candidate that passes both, with the scene unchanged, is passed and exits zero.
 
-Status and reason. passed: null. failed: candidate_failed, source_changed. rejected: an A02 reason code, with every check skipped. error: engine_unavailable, engine_timeout, engine_error, runner_error. With --report the same record is saved below local-results without the diff.
+Status and reason. passed: null. failed: candidate_failed, source_changed. rejected: an A02 reason code or untrusted_project, with every check skipped. error: engine_unavailable, engine_timeout, engine_error, scene_not_loaded, project_has_links, project_copy_failed, import_timeout, runner_error. With --report the same record is saved below local-results without the diff.
+
+Each stage gets its own copy of the game folder without .godot and .git. Links are refused because they could pull in other folders. Godot's import step runs on the first copy when a file may need it, such as an image or a named class. The tested scene is written after that step.
+
+Trust lives in local-trust.json, which Git ignores. It names one game folder. Moving or copying the project needs new trust. A damaged file counts as no trust. The proposal is checked and its diff shown before trust is asked for.
+
+    {"schema":1,"trusted":"C:\\Games\\Lab\\game"}
+
+The panel does not yet notice changes to other project files, such as a script or sub-scene. Recheck after editing them. B02 covers this.
 
 The panel marks a result stale when the scene, proposal or locks.json changes on disk. Unsaved editor changes are not tested. It shows nothing from evidence that is damaged or contradicts itself. The panel is tested only on Godot 4.8 and uses its EditorDock class, which older versions may lack.
