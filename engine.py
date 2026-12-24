@@ -71,3 +71,24 @@ def check(folder, script):
     if "LOAD FAILED" in log.splitlines():
         raise LoadFailed(log.strip())
     return log, code
+
+
+def run_release(binary):
+    """Launch the native package directly, without an editor, project path or script override."""
+    with tempfile.TemporaryDirectory() as data:
+        result = Path(data) / "lanes"
+        # No project variables, credentials, Python environment or editor path are needed.
+        env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR", "LANG") if k in os.environ}
+        env.update(dict.fromkeys((*USER_FOLDERS, "USERPROFILE", "TEMP", "TMP", "TMPDIR"), data))
+        process = subprocess.run([binary, "--headless", "--fixed-fps", "60", "--quit-after", "1200",
+                                  "--", result.as_posix()], cwd=binary.parent, env=env,
+                                 capture_output=True, timeout=30)
+        if b"ERROR:" in process.stdout + process.stderr:
+            raise RuntimeError("Packaged game logged an error")
+        try:
+            message = result.read_bytes().decode("ascii")
+        except (OSError, UnicodeError) as error:
+            raise RuntimeError("Missing release evidence") from error
+        if not re.fullmatch(r"RELEASE WALK [a-z]+ [a-z]+ [a-z]+", message):
+            raise RuntimeError("Invalid release evidence")
+        return message.removeprefix("RELEASE "), process.returncode

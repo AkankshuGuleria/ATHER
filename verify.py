@@ -70,7 +70,10 @@ def isolated(scene, script):
     """Yield a copy that holds only this scene and one check. It has no other project files."""
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        for name in ("project.godot", script):
+        files = ["project.godot", script]
+        if script == "walk.gd":
+            files.append("dock_route.gd")
+        for name in files:
             shutil.copyfile(GAME / name, folder / name)
         (folder / "dock.tscn").write_bytes(scene)
         yield folder
