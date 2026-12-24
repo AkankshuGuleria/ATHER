@@ -116,7 +116,7 @@ def unquoted(line):
     return re.sub(rb'"(?:\\.|[^"\\])*"', b'""', line)
 
 
-def sections(lines):
+def sections(lines, headings=HEADINGS):
     """Return (kind, attributes, first line, end line) for each section of a text scene."""
     found = []
     for number, line in enumerate(lines):
@@ -124,7 +124,7 @@ def sections(lines):
         if re.sub(rb"\\.", b"", line).count(b'"') % 2:
             raise Rejected("unsupported_scene_text")
         heading = re.fullmatch(rb"\[(\w+)(.*)\]\s*", line)
-        if line.lstrip().startswith(b"[") and (not heading or heading[1] not in HEADINGS):
+        if line.lstrip().startswith(b"[") and (not heading or heading[1] not in headings):
             raise Rejected("unsupported_scene_text")
         if heading:
             keys = re.findall(rb"(\w+)=", unquoted(line))
