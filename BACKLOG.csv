@@ -6,9 +6,9 @@ A02,M1,Tools,Typed collision proposal,A01,Unknown keys and stale hashes and lock
 A03,M1,QA,Add negative fixtures,A02,Wrong body and off-edge hits and moved dock fail correctly,Reviewed
 A04,M1,Editor,Read-only review panel,A03,Show diff and evidence and discard with no source writes,Reviewed
 B01,M2,Tools,Test a copy of the whole project,A04,Scenes with scripts and sub-scenes and autoloads and images give correct results,Reviewed
-B02,M2,QA,Trustworthy evidence,B01,Scene output cannot pose as a result and unrelated logged errors do not block and changed inputs turn results stale,Queued
-B03,M2,QA,Developer-owned check file,B02,A second scene of another size passes and fails correctly without code changes,Queued
-B04,M2,Editor,Create proposals from the editor,B03,Disabled shapes and wrong layers reach evidence without hand-written JSON,Queued
+B02,M2,QA,Trustworthy evidence,B01,Scene output cannot pose as a result and unrelated logged errors do not block and changed inputs turn results stale,Reviewed
+B03,M2,QA,Developer-owned check file,B02,A second scene of another size passes and fails correctly without code changes,Reviewed
+B04,M2,Editor,Create proposals from the editor,B03,Disabled shapes and wrong layers reach evidence without hand-written JSON,Reviewed
 B05,M2,Tools,Automatic checks on GitHub,B01,Every push runs the full set on Windows and Linux,Queued
 A05,M2,Core,Single-file apply and restore,A04 + B03,Concurrent edits preserved and interrupted writes recover,On hold
 A07,M2,Tools,Scene dependency index,A06,Manual resave invalidates stale relations,Queued

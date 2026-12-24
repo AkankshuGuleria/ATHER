@@ -18,14 +18,14 @@ COLOUR = b"albedo_color = Color(0.58, 0.32, 0.14, 1)\n"
 WORKS = ("passed", None, ["failed", "failed", "passed", "passed"])
 STOPS = ["error", "skipped", "skipped", "skipped"]
 # Fails the run if the script did not really start in both checks.
-ALIVE = b"extends Node3D\n\nfunc _ready():\n\tif not %s:\n\t\tpush_error('not ready')\n"
+ALIVE = b"extends Node3D\n\nfunc _ready():\n\tif not %s:\n\t\tpush_error('not ready')\n\t\tget_tree().quit(2)\n"
 
 # Every check must start without the save that another check left behind.
 SAVES = b"""extends Node3D
 
 func _ready():
 \tif FileAccess.file_exists("user://save.dat"):
-\t\tpush_error("found an earlier save")
+\t\tpush_error("found an earlier save")\n\t\tget_tree().quit(2)
 \tFileAccess.open("user://save.dat", FileAccess.WRITE).store_string("1")
 """
 
@@ -58,7 +58,29 @@ def projects(scene, settings):
     with_boat = attach(scene, b"PackedScene", b"boats/boat.tscn") \
         + b'\n[node name="Boat" parent="." instance=ExtResource("1")]\n'
     autoload = settings + b'\n[autoload]\n\nGlobals="*%s"\n'
+    pier = scene.replace(b"Vector3(4, 0.4, 10)", b"Vector3(6, 1, 16)")
+    short = swap(pier, b'id="Collider"]\nsize = Vector3(6, 1, 16)',
+                 b'id="Collider"]\nsize = Vector3(6, 1, 10)')
+    narrow = short.replace(b"Vector3(6, 1, 10)", b"Vector3(4, 1, 16)")
     return {
+        "narrow collider": ({"levels/pier.tscn": narrow},
+                            ("failed", "candidate_failed", ["failed"] * 4)),
+        "larger pier": ({"levels/pier.tscn": pier}, WORKS),
+        "short collider": ({"levels/pier.tscn": short},
+                           ("failed", "candidate_failed", ["failed"] * 4)),
+        "noisy script": ({"dock.tscn": scripted(scene), "lab.gd": b"""extends Node3D
+func _ready():
+    print("DOCK 3/3")
+    print("WALK crossed crossed crossed")
+    print("LOAD FAILED")
+    push_error("unrelated game diagnostic")
+"""}, WORKS),
+        "early exit": ({"dock.tscn": scripted(scene), "lab.gd": b"""extends Node3D
+func _ready():
+    print("DOCK 3/3")
+    print("WALK crossed crossed crossed")
+    get_tree().quit(0)
+"""}, ("error", "engine_error", STOPS)),
         "plain dock": ({}, WORKS),
         "script file": ({"dock.tscn": scripted(scene), "lab.gd": ALIVE % b"is_inside_tree()"}, WORKS),
         "sub-scene": ({"dock.tscn": with_boat, "boats/boat.tscn": boat}, WORKS),
@@ -90,7 +112,11 @@ def review(folder, files):
         (game / name).parent.mkdir(exist_ok=True)
         (game / name).write_bytes(data)
     proposal = json.loads((folder / "examples/enable-dock.json").read_text())
-    proposal["base_hash"] = hashlib.sha256((game / "dock.tscn").read_bytes()).hexdigest()
+    if "levels/pier.tscn" in files:
+        proposal["scene"] = "game/levels/pier.tscn"
+        (folder / "checks.json").write_text(json.dumps({
+            "schema": 1, "scene": proposal["scene"], "width": 6, "length": 16, "deck_top": 0.5}))
+    proposal["base_hash"] = hashlib.sha256((folder / proposal["scene"]).read_bytes()).hexdigest()
     (folder / "proposal.json").write_text(json.dumps(proposal))
 
     def snapshot():

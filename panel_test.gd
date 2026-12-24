@@ -71,6 +71,11 @@ func run():
     expect("passed without proof", panel.read_evidence(0, JSON.stringify(
             sample("passed", null, ["failed", "failed", "passed", "skipped"]))).is_empty())
 
+    expect("missing baseline", panel.read_evidence(0, JSON.stringify(
+            sample("passed", null, ["skipped", "skipped", "passed", "passed"]))).is_empty())
+    expect("pass with failure reason", panel.read_evidence(0, JSON.stringify(
+            sample("passed", "engine_error", ["failed", "failed", "passed", "passed"]))).is_empty())
+
     # Explicit labels for results that did not finish.
     panel.seen = panel.fingerprint()
     panel.evidence = sample("error", "engine_timeout", ["failed", "timed_out", "skipped", "skipped"])
@@ -83,7 +88,11 @@ func run():
     panel.start()
     expect("busy", panel.headline.text.begins_with("CHECKING") and panel.check_button.disabled)
     await settle()
-    expect("no button beyond the known ones", shown(panel, Button).size() == 3)
+    expect("no button beyond the known ones", shown(panel, Button) == [
+            "Proposal file", "Recheck", "Trust project and check", "Discard"])
+    expect("only supported proposal modes", panel.mode.item_count == 3
+            and panel.mode.get_item_text(1) == "Enable shape"
+            and panel.mode.get_item_text(2) == "Add player layer")
     expect("trust asked first", panel.headline.text.begins_with("TRUST NEEDED"))
     expect("change shown before trusting", "-disabled = true\n+disabled = false" in panel.diff.text)
     expect("nothing ran untrusted", shown(panel.results, Label).count("skipped") == 4)
@@ -91,6 +100,19 @@ func run():
     panel.start()
     await settle()
     expect("checking again does not trust", panel.headline.text.begins_with("TRUST NEEDED"))
+    panel.select_mode(1)
+    panel.start()
+    await settle()
+    expect("generated preview requires trust", panel.needs_trust())
+    write(scene, original + "\n")
+    panel.trust_button.pressed.emit()
+    await settle()
+    expect("changed preview blocks trust", "Inputs changed" in panel.headline.text
+            and not FileAccess.file_exists(panel.folder().path_join("local-trust.json")))
+    write(scene, original)
+    panel.select_mode(0)
+    panel.start()
+    await settle()
     panel.trust_button.pressed.emit()
     await settle()
     expect("trust button gone", offered() == ["Recheck", "Discard"])
@@ -115,6 +137,28 @@ func run():
     expect("recheck offered", panel.check_button.text == "Recheck")
     expect("scene untouched", FileAccess.get_file_as_string(scene) == original)
 
+    var nested = panel.folder().path_join("game/addons/aether_review/plugin.gd")
+    var script = FileAccess.get_file_as_string(nested)
+    write(nested, script + "\n")
+    panel.poll_inputs()
+    while panel.monitor:
+        await process_frame
+    expect("background stale warning", panel.headline.text.begins_with("STALE"))
+    expect("edited nested script", panel.is_stale())
+    write(nested, script)
+    expect("restored script", not panel.is_stale())
+    var added = panel.folder().path_join("game/boat.tscn")
+    write(added, "[gd_scene format=3]\n")
+    expect("new sub-scene", panel.is_stale())
+    DirAccess.remove_absolute(added)
+    expect("restored file set", not panel.is_stale())
+
+    var config = panel.folder().path_join("checks.json")
+    write(config, "{}")
+    expect("changed check file", panel.is_stale())
+    DirAccess.remove_absolute(config)
+    expect("restored default checks", not panel.is_stale())
+
     # Any change to the scene, the locks or the proposal makes it stale.
     write(scene, original + "\n")
     panel.refresh()
@@ -135,6 +179,49 @@ func run():
     await settle()
     expect("rejected", panel.headline.text == "REJECTED: locked. No checks were run.")
     DirAccess.remove_absolute(locks)
+
+    var pier = panel.folder().path_join("game/pier.tscn")
+    write(pier, original.replace("Vector3(4, 0.4, 10)", "Vector3(6, 1, 16)"))
+    write(config, '{"schema":1,"scene":"game/pier.tscn","width":6,"length":16,"deck_top":0.5}')
+    var custom = JSON.parse_string(proposal)
+    custom.schema = 1
+    custom.scene = "game/pier.tscn"
+    custom.base_hash = FileAccess.get_sha256(pier)
+    panel.path_edit.text = "examples/pier.json"
+    write(panel.absolute(panel.path_edit.text), JSON.stringify(custom))
+    panel.start()
+    await settle()
+    expect("configured pier passes", panel.headline.text.begins_with("PASSED"))
+    expect("geometry shown", "game/pier.tscn" in panel.facts.text and "Deck 6" in panel.facts.text
+            and "top 0.5 m" in panel.facts.text)
+    panel.select_mode(1)
+    expect("generated mode hides file", not panel.path_edit.visible and panel.evidence.is_empty())
+    panel.check_button.pressed.emit()
+    await settle()
+    expect("generated enable passes", panel.headline.text.begins_with("PASSED")
+            and "game/pier.tscn" in panel.facts.text and "+disabled = false" in panel.diff.text)
+    DirAccess.remove_absolute(config)
+    expect("deleted configuration", panel.is_stale())
+    DirAccess.remove_absolute(pier)
+
+    panel.select_mode(2)
+    var layered = original.replace("disabled = true\n", "").replace(
+            'type="StaticBody3D" parent="."]', 'type="StaticBody3D" parent="."]\ncollision_layer = 6')
+    write(scene, layered)
+    panel.check_button.pressed.emit()
+    await settle()
+    expect("generated layer passes", panel.headline.text.begins_with("PASSED")
+            and "Add layer 1 on Dock" in panel.facts.text
+            and "-collision_layer = 6\n+collision_layer = 7" in panel.diff.text)
+    expect("layer baseline fails", panel.evidence.checks[0].outcome == "failed"
+            and panel.evidence.checks[1].outcome == "failed")
+    expect("layer unchanged", FileAccess.get_file_as_string(scene) == layered)
+    write(scene, original)
+    expect("generated stale", panel.is_stale())
+    panel.start()
+    await settle()
+    expect("already on layer", panel.evidence.reason == "no_change")
+    panel.select_mode(0)
 
     # A valid proposal that breaks a healthy dock.
     var healthy = original.replace("disabled = true", "disabled = false")

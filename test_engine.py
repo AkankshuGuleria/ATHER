@@ -5,6 +5,7 @@ import unittest
 from unittest import mock
 
 import engine
+import proposals
 
 
 def reply(text, code=0):
@@ -40,3 +41,17 @@ class EngineTests(unittest.TestCase):
             engine.check("game", "check.gd")
         with reply("a game may say LOAD FAILED too\n"):
             engine.check("game", "check.gd")
+
+    def test_review_rejects_invalid_files_and_engine_errors(self):
+        for content, errors in [
+                (None, ""), (b"", ""), (b"DOCK 3/3\nDOCK 3/3", ""),
+                (b"DOCK 3/3", "SCRIPT ERROR: broken"),
+                (b"DOCK 3/3", "ERROR: Failed loading resource")]:
+            def run(command, **kwargs):
+                if content is not None:
+                    Path(command[command.index("--aether-result") + 1]).write_bytes(content)
+                return subprocess.CompletedProcess(command, 0, "DOCK 3/3", errors)
+
+            with self.subTest(content=content, errors=errors), mock.patch(
+                    "engine.subprocess.run", side_effect=run), self.assertRaises(RuntimeError):
+                engine.review_check("game", "check.gd", proposals.DEFAULT_CHECKS)

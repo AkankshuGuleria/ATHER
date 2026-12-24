@@ -9,6 +9,7 @@ from unittest import mock
 
 import proposals
 import verify
+from test_report import link
 
 SOURCE = (verify.GAME / "dock.tscn").read_bytes()
 EXAMPLE = verify.ROOT / "examples" / "enable-dock.json"
@@ -30,6 +31,20 @@ class Case(unittest.TestCase):
 class ParseTests(Case):
     def test_example_is_accepted(self):
         self.assertEqual(proposals.parse(EXAMPLE.read_bytes()), GOOD)
+
+    def test_checks_reject_invalid_dimensions_and_paths(self):
+        for name, values in {
+                "schema": [True, 1.0, 2], "width": [False, 2, 101, "4", None],
+                "length": [0, 25, float("inf")], "deck_top": [float("nan"), -1, 11],
+                "scene": ["game/../dock.tscn", "game/.git/dock.tscn", "game/NUL.tscn",
+                          "game//dock.tscn", "game\\dock.tscn", "/game/a.tscn", "game/test.gd"],
+                "script": ["new.gd"]}.items():
+            for value in values:
+                data = json.dumps({**proposals.DEFAULT_CHECKS, name: value}).encode()
+                with self.subTest(name=name, value=value):
+                    self.rejected("invalid_checks", proposals.parse_checks, data)
+        for data in (b"", b"{}", b'{"width":1,"width":2}'):
+            self.rejected("invalid_checks", proposals.parse_checks, data)
 
     def test_unknown_field(self):
         for extra in ("verifier", "expected_hits", "Enabled", "script"):
@@ -163,7 +178,8 @@ class CommandTests(unittest.TestCase):
         self.folder = Path(tmp.name)
         (self.folder / "dock.tscn").write_bytes(SOURCE)
         self.locks = self.folder / "locks.json"
-        for name, value in (("GAME", self.folder), ("LOCKS", self.locks)):
+        for name, value in (("GAME", self.folder), ("LOCKS", self.locks),
+                            ("CHECKS", self.folder / "checks.json")):
             patch = mock.patch.object(proposals, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -184,6 +200,56 @@ class CommandTests(unittest.TestCase):
     def test_lock_file_is_read(self):
         self.locks.write_text('{"schema": 1, "locked": {"game/dock.tscn": ["Dock"]}}')
         self.assertEqual(self.run_main(), (1, "REJECTED | locked | nothing written\n"))
+
+    def test_linked_locks_are_never_treated_as_absent(self):
+        with mock.patch.object(proposals.project, "is_link", side_effect=lambda p: p == self.locks):
+            self.assertIn("REJECTED | invalid_locks", self.run_main()[1])
+
+    def test_configured_target_and_locks(self):
+        scene = "game/pier.tscn"
+        proposals.CHECKS.write_text(json.dumps({**proposals.DEFAULT_CHECKS, "scene": scene}))
+        (self.folder / "pier.tscn").write_bytes(SOURCE)
+        path = self.folder / "proposal.json"
+        path.write_text(json.dumps({**GOOD, "scene": scene}))
+        self.assertEqual(self.run_main(path)[0], 0)
+        self.assertIn("unsupported_scene", self.run_main()[1])
+        self.locks.write_text(json.dumps({"schema": 1, "locked": {scene: ["Dock"]}}))
+        self.assertIn("REJECTED | locked", self.run_main(path)[1])
+
+    def test_configured_scene_cannot_follow_links(self):
+        scene = "game/linked/dock.tscn"
+        proposals.CHECKS.write_text(json.dumps({**proposals.DEFAULT_CHECKS, "scene": scene}))
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "dock.tscn").write_bytes(SOURCE)
+            link(Path(tmp), self.folder / "linked")
+            with self.assertRaisesRegex(proposals.Rejected, "project_has_links"):
+                proposals.check(json.dumps({**GOOD, "scene": scene}).encode())
+
+    def test_layer_preserves_other_bits_and_mask(self):
+        for old in (0, 2, 6, 4294967294):
+            body = b'type="StaticBody3D" parent="."]\n'
+            scene = SOURCE.replace(body, body + f"collision_layer = {old}\ncollision_mask = 8\n".encode())
+            (self.folder / "dock.tscn").write_bytes(scene)
+            proposal, saved, changed, *_ = proposals.check_inputs(None, "layer")
+            self.assertEqual(proposal["node"], "Dock")
+            self.assertEqual(saved, scene)
+            self.assertEqual(changed, scene.replace(f"collision_layer = {old}".encode(),
+                                                    f"collision_layer = {old + 1}".encode()))
+
+    def test_generated_layer_rejects_invalid_and_unnecessary_edits(self):
+        body = b'type="StaticBody3D" parent="."]\n'
+        for value in (b"3", b"-1", b"4294967296", b"2\ncollision_layer = 4", b"2.0"):
+            scene = SOURCE.replace(body, body + b"collision_layer = " + value + b"\n")
+            (self.folder / "dock.tscn").write_bytes(scene)
+            reason = "no_change" if value == b"3" else "unsupported_property"
+            with self.assertRaisesRegex(proposals.Rejected, reason):
+                proposals.check_inputs(None, "layer")
+
+    def test_generated_changes_respect_locks(self):
+        self.locks.write_text('{"schema":1,"locked":{"game/dock.tscn":["Dock"]}}')
+        for action in ("layer", "enable"):
+            with self.assertRaisesRegex(proposals.Rejected, "locked"):
+                proposals.check_inputs(None, action)
 
     def test_missing_proposal(self):
         self.assertEqual(self.run_main(self.folder / "none.json"),

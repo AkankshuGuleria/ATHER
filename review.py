@@ -33,13 +33,13 @@ def new_evidence():
             "status": "error", "reason": "runner_error"}
 
 
-def dock(folder):
-    hits = verify.parse(*engine.check(folder, "check.gd"))
+def dock(folder, spec):
+    hits = verify.parse(*engine.review_check(folder, "check.gd", spec))
     return hits == 3, f"{hits} of 3 stations"
 
 
-def traverse(folder):
-    lanes = walk.parse(*engine.check(folder, "walk.gd"))
+def traverse(folder, spec):
+    lanes = walk.parse(*engine.review_check(folder, "walk.gd", spec))
     return lanes == ("crossed",) * 3, " ".join(lanes)
 
 
@@ -48,7 +48,7 @@ def check_all(evidence, folders):
     for row in evidence["checks"]:
         run = dock if row["check"] == "dock" else traverse
         try:
-            passed, row["detail"] = run(folders[row["stage"]])
+            passed, row["detail"] = run(folders[row["stage"]], evidence["geometry"])
         except subprocess.TimeoutExpired:
             row["outcome"], evidence["reason"] = "timed_out", "engine_timeout"
             return
@@ -67,33 +67,64 @@ def check_all(evidence, folders):
                     reason=None if good else "candidate_failed")
 
 
-def review(path):
+def inputs():
+    """Compare project bytes by relative name, including additions and deletions."""
+    game = verify.GAME
+    return {path.relative_to(game): hashlib.sha256(path.read_bytes()).digest()
+            for path in project.files(game)}
+
+
+def review(path=None, suggest=None, *, trust=False):
     evidence = new_evidence()
     try:
-        try:
-            data = Path(path).read_bytes()
-        except OSError:
-            raise proposals.Rejected("unreadable_proposal") from None
-        evidence["proposal_hash"] = hashlib.sha256(data).hexdigest()
-        proposal, source, candidate = proposals.check(data)
+        data = None
+        if suggest is None:
+            try:
+                data = Path(path).read_bytes()
+            except OSError:
+                raise proposals.Rejected("unreadable_proposal") from None
+            evidence["proposal_hash"] = hashlib.sha256(data).hexdigest()
+        proposal, source, candidate, locks, spec, raw = proposals.check_inputs(data, suggest)
+        if suggest is not None:
+            data = json.dumps(proposal, sort_keys=True).encode()
+            evidence["proposal_hash"] = hashlib.sha256(data).hexdigest()
     except proposals.Rejected as reason:
         evidence.update(status="rejected", reason=str(reason))
         return evidence
-    evidence.update({name: proposal[name] for name in ("scene", "node", "enabled", "base_hash")})
+    evidence.update({name: proposal.get(name) for name in ("scene", "node", "enabled", "base_hash", "op")})
+    evidence["geometry"] = spec
+    scene = spec["scene"].removeprefix("game/")
     evidence["candidate_hash"] = hashlib.sha256(candidate).hexdigest()
     evidence["diff"] = "".join(difflib.unified_diff(
         source.decode().splitlines(True), candidate.decode().splitlines(True), "saved", "proposed"))
     # Checked after the proposal, so the developer sees the change before trusting anything.
+    if trust:
+        try:
+            project.trust(verify.GAME)
+        except OSError:
+            evidence["reason"] = "trust_write_failed"
+            return evidence
     if not project.trusted(verify.GAME):
         evidence.update(status="rejected", reason="untrusted_project")
         return evidence
     try:
-        with project.staged(verify.GAME, "dock.tscn",
+        before = inputs()
+        with project.staged(verify.GAME, scene,
                             {"baseline": source, "candidate": candidate}) as folders:
             check_all(evidence, folders)
     except project.ProjectError as reason:
         evidence["reason"] = str(reason)
-    evidence["source_unchanged"] = source == (verify.GAME / "dock.tscn").read_bytes()
+        return evidence
+    except OSError:
+        evidence["reason"] = "project_copy_failed"
+        return evidence
+    try:
+        evidence["source_unchanged"] = (
+            before.get(Path(scene)) == hashlib.sha256(source).digest()
+            and before == inputs() and (suggest is not None or Path(path).read_bytes() == data)
+            and proposals.read_locks() == locks and proposals.read_checks() == raw)
+    except (OSError, project.ProjectError, proposals.Rejected):
+        evidence["source_unchanged"] = False
     if not evidence["source_unchanged"]:
         evidence.update(status="failed", reason="source_changed")
     return evidence
@@ -101,7 +132,10 @@ def review(path):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Test a proposal without applying it.")
-    parser.add_argument("proposal", metavar="FILE", help="proposal in JSON")
+    inputs_group = parser.add_mutually_exclusive_group(required=True)
+    inputs_group.add_argument("proposal", nargs="?", metavar="FILE", help="proposal in JSON")
+    inputs_group.add_argument("--suggest", choices=("enable", "layer"),
+                              help="derive a single change from the saved scene")
     parser.add_argument("--report", metavar="PATH",
                         help="also write a new JSON record, without the diff, below local-results")
     parser.add_argument("--trust", action="store_true",
@@ -113,9 +147,7 @@ def main(argv=None):
             verify.report_path(args.report)
         except (OSError, ValueError) as error:
             parser.error(str(error))
-    if args.trust:
-        project.trust(verify.GAME)
-    evidence = review(args.proposal)
+    evidence = review(args.proposal, args.suggest, trust=args.trust)
     if args.report is not None:
         # Reports leave out project content.
         verify.save({key: value for key, value in evidence.items() if key != "diff"}, args.report)

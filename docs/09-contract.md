@@ -22,11 +22,27 @@ For M1 allow only this scene, node, operation and an actual boolean. Map enabled
 
 proposals.py implements this check. VALID means the proposal is allowed, not that the repair works. The runners judge that separately.
 
-Reason codes. File: unreadable_proposal, invalid_json, duplicate_key. Fields: unknown_field, missing_field, wrong_type, unsupported_schema, unsupported_op, unsupported_scene, unsupported_node. Scene: stale_base, unsupported_scene_text, node_not_found, ambiguous_node, wrong_node_type, shape_missing, unsupported_property, no_change. Locks: locked, invalid_locks.
+Reason codes. File: unreadable_proposal, invalid_json, duplicate_key. Fields: unknown_field, missing_field, wrong_type, unsupported_schema, unsupported_op, unsupported_scene, unsupported_node. Scene: unreadable_scene, stale_base, unsupported_scene_text, node_not_found, ambiguous_node, wrong_node_type, shape_missing, unsupported_property, no_change. Locks: locked, invalid_locks.
 
-Manual locks live in an optional locks.json at the project root. A lock also covers child nodes. A malformed file or a lock on an unknown node rejects every proposal.
+Manual locks live in an optional locks.json at the project root. A lock also covers child nodes. A linked file, a malformed file or a lock on an unknown node rejects every proposal.
 
     {"schema":1,"locked":{"game/dock.tscn":["Dock/Collision"]}}
+
+## Developer-owned checks (B03)
+
+The optional checks.json beside review.py selects one saved scene for proposals.py and review.py. Without it the defaults are game/dock.tscn, width 4, length 10 and deck_top 0.2. The standalone fixture runners always use the original dock.
+
+    {"schema":1,"scene":"game/levels/pier.tscn","width":6,"length":16,"deck_top":0.5}
+
+All fields are required. Dimensions are metres. Width is 3 to 100, length is 4 to 24 and deck_top is 0 to 10. These limits keep the three lanes separated and the walk within its time budget. Use ASCII letters, digits, underscores and hyphens for path components under game/ and a .tscn extension. Invalid files are rejected with invalid_checks. The proposal and any scene key in locks.json must match the selected scene. Proposals cannot override the geometry or select check scripts.
+
+The rectangular deck is centred at x = z = 0 with its length along z. It needs a Dock body, Dock/Collision shape and Water node below the deck. The player mask stays 1. The outer lanes run 0.5 metres inside the sides. Stations are at the centre and one metre inside each end. Review records the dimensions in geometry and detects edits to checks.json.
+
+## Editor proposals (B04)
+
+Choose Enable shape or Add player layer and press Check. The equivalent commands are `python review.py --suggest enable` and `python review.py --suggest layer`. Both use the saved scene chosen by checks.json. They generate one in-memory proposal, show its diff and use the same trust, lock and evidence checks as file review. Recheck regenerates from the current saved bytes. No proposal file is created. The external JSON format is unchanged.
+
+Enable shape changes an explicit disabled = true on Dock/Collision. Add player layer sets the lowest bit (Godot layer 1) on the Dock StaticBody3D, preserving other layers and the collision mask. The layer must be a single decimal unsigned 32-bit property. Missing collision_layer defaults to 1. An already enabled shape or present player layer yields no_change. Each action tests one property, so a second defect can still fail the candidate.
 
 ## Review panel
 Show task, revision and target above the single-property diff. Display separate baseline and candidate outcomes with the number of checks. Use explicit labels for skipped, stale and timed out. Offer recheck, discard and a one-time trust step. Add apply only after A05 passes recovery tests.
@@ -37,10 +53,12 @@ Status and reason. passed: null. failed: candidate_failed, source_changed. rejec
 
 Each stage gets its own copy of the game folder without .godot and .git. Links are refused because they could pull in other folders. Godot's import step runs on the first copy when a file may need it, such as an image or a named class. The tested scene is written after that step.
 
-Trust lives in local-trust.json, which Git ignores. It names one game folder. Moving or copying the project needs new trust. A damaged file counts as no trust. The proposal is checked and its diff shown before trust is asked for.
+Trust lives in local-trust.json, which Git ignores. It names one game folder. Moving or copying the project needs new trust. A damaged file counts as no trust. The panel shows a diff before asking for trust and checks the preview inputs again when Trust is pressed. Rejected proposals do not record trust. A failed trust write returns trust_write_failed.
 
     {"schema":1,"trusted":"C:\\Games\\Lab\\game"}
 
-The panel does not yet notice changes to other project files, such as a script or sub-scene. Recheck after editing them. B02 covers this.
+Each review check writes one result to a fresh temporary file. The runner validates the format and exit code. Console output cannot supply a result. On Godot 4.8, diagnostics identified by the push_error call site are allowed. Script and resource errors still stop the review. Trusted code has access to the result file, so this does not protect against malicious scripts.
 
-The panel marks a result stale when the scene, proposal or locks.json changes on disk. Unsaved editor changes are not tested. It shows nothing from evidence that is damaged or contradicts itself. The panel is tested only on Godot 4.8 and uses its EditorDock class, which older versions may lack.
+Review compares saved project files, the proposal and lock bytes before and after testing. A detected change yields source_changed. These comparisons can miss transient changes that are undone between samples.
+
+The panel marks a result stale when any project file, proposal, checks.json or locks.json changes on disk. A background thread checks files at one-second intervals while showing evidence, excluding .godot and .git directories. Large scans can delay stale warnings. Unsaved editor changes are not tested. It shows nothing from evidence that is damaged or contradicts itself. The panel is tested only on Godot 4.8 and uses its EditorDock class, which older versions may lack.

@@ -1,5 +1,7 @@
 """Start Godot. Every command goes through here, so all runs share the same safeguards."""
 import os
+from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -12,7 +14,7 @@ class LoadFailed(RuntimeError):
     """Godot ran, but it could not open the scene."""
 
 
-def run(folder, *arguments, timeout=30):
+def run(folder, *arguments, timeout=30, stderr_only=False):
     """Run Godot on a project folder. Return its output and exit code.
 
     Each run gets an empty user folder that is deleted afterwards. A tested game can
@@ -23,15 +25,47 @@ def run(folder, *arguments, timeout=30):
                                  *arguments], capture_output=True, encoding="utf-8",
                                 errors="backslashreplace", timeout=timeout,
                                 env={**os.environ, **dict.fromkeys(USER_FOLDERS, data)})
+    if stderr_only:
+        return result.stderr, result.returncode
     return result.stdout + result.stderr, result.returncode
+
+
+def review_check(folder, script, spec):
+    """Only the check's private result file supplies evidence, never console output."""
+    with tempfile.TemporaryDirectory() as tmp:
+        result = Path(tmp) / "result"
+        args = ["--aether-result", result.as_posix(), spec["scene"].removeprefix("game/"),
+                str(spec["width"]), str(spec["length"]), str(spec["deck_top"])]
+        errors, code = run(folder, *check_args(script), "--", *args, stderr_only=True)
+        try:
+            message = result.read_bytes().decode("ascii")
+        except (OSError, UnicodeError) as error:
+            raise RuntimeError("Missing or unreadable result") from error
+    if message == "LOAD FAILED" and code == 2:
+        raise LoadFailed(message)
+    # Godot 4.8 identifies explicit push_error calls on the following line.
+    # Keep resource, script and engine failures fatal even if physics completed.
+    lines = errors.splitlines() + [""]
+    for index, line in enumerate(lines):
+        if line.startswith("ERROR:") and lines[index + 1].strip().startswith("at: push_error ("):
+            continue
+        if line.startswith(("ERROR:", "SCRIPT ERROR:")):
+            raise RuntimeError("Godot check failed")
+    pattern = r"DOCK [0-3]/3" if script == "check.gd" else r"WALK [a-z]+ [a-z]+ [a-z]+"
+    if not re.fullmatch(pattern, message):
+        raise RuntimeError("Invalid result")
+    return message, code
+
+
+def check_args(script):
+    return ("--fixed-fps", "60", "--quit-after", "1200", "--script", f"res://{script}")
 
 
 def check(folder, script):
     """Run one check script. Return its output and exit code."""
     # A fixed frame rate gives the same physics steps on any machine. The frame limit is
     # about twice the longest walk and ends a check whose script stopped on an error.
-    log, code = run(folder, "--fixed-fps", "60", "--quit-after", "1200",
-                    "--script", f"res://{script}")
+    log, code = run(folder, *check_args(script))
     if "LOAD FAILED" in log.splitlines():
         raise LoadFailed(log.strip())
     return log, code

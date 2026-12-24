@@ -14,8 +14,11 @@ var evidence = {}
 var problem = ""
 var seen = {}
 var thread
+var monitor
+var revision = 0
 var discarded = false
 
+var mode = OptionButton.new()
 var path_edit = LineEdit.new()
 var check_button = Button.new()
 var discard_button = Button.new()
@@ -28,8 +31,9 @@ var diff = TextEdit.new()
 func _ready():
     name = "AetherReview"
     var bar = HBoxContainer.new()
-    var caption = Label.new()
-    caption.text = "Proposal file"
+    for label in ["Proposal file", "Enable shape", "Add player layer"]:
+        mode.add_item(label)
+    mode.item_selected.connect(select_mode)
     path_edit.text = PROPOSAL
     path_edit.size_flags_horizontal = SIZE_EXPAND_FILL
     path_edit.tooltip_text = "Relative to the AETHER folder, or a full path"
@@ -40,7 +44,7 @@ func _ready():
     discard_button.text = "Discard"
     discard_button.tooltip_text = "Forget this result. The scene is not touched."
     discard_button.pressed.connect(discard)
-    for item in [caption, path_edit, check_button, trust_button, discard_button]:
+    for item in [mode, path_edit, check_button, trust_button, discard_button]:
         bar.add_child(item)
     add_child(bar)
     headline.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -62,12 +66,42 @@ func _ready():
     add_child(body)
 
     var timer = Timer.new()
-    timer.timeout.connect(func(): if not evidence.is_empty(): refresh())
+    timer.timeout.connect(poll_inputs)
     add_child(timer)
     timer.start(1.0)
     refresh()
 
+func select_mode(index):
+    mode.select(index)
+    path_edit.visible = index == 0
+    discard()
+
+func selection():
+    return [absolute(path_edit.text), "enable", "layer"][mode.selected]
+
+func poll_inputs():
+    if monitor or evidence.is_empty():
+        return
+    monitor = Thread.new()
+    var proposal = selection()
+    if monitor.start(scan.bind(proposal, revision)) != OK:
+        monitor = null
+        refresh({})
+
+func scan(proposal, version):
+    scanned.call_deferred(snapshot(proposal), version)
+
+func scanned(current, version):
+    if monitor:
+        monitor.wait_to_finish()
+        monitor = null
+        if version == revision and not evidence.is_empty():
+            refresh(current)
+
 func _exit_tree():
+    if monitor:
+        monitor.wait_to_finish()
+        monitor = null
     if thread:
         thread.wait_to_finish()
         thread = null
@@ -78,23 +112,34 @@ func start(trust = false):
     evidence = {}
     problem = ""
     discarded = false
-    seen = fingerprint()
+    revision += 1
     thread = Thread.new()
-    thread.start(run.bind(absolute(path_edit.text), trust))
+    if thread.start(run.bind(selection(), trust, seen)) != OK:
+        thread = null
+        problem = "Could not start the review worker. Try again."
     refresh()
 
 func discard():
+    revision += 1
     evidence = {}
     problem = ""
     discarded = true
     refresh()
 
-func run(proposal, trust):
+func run(proposal, trust, preview):
+    var initial = snapshot(proposal)
+    # The user may press Trust between a file change and the next background scan.
+    if trust and (initial.is_empty() or initial != preview):
+        finish.call_deferred(-2, "", preview, initial)
+        return
     var python = OS.get_environment("AETHER_PYTHON")
     var arguments = ["-B", folder().path_join("review.py")]
     if trust:
         arguments.append("--trust")
-    arguments.append_array(["--", proposal])
+    if proposal in ["enable", "layer"]:
+        arguments.append_array(["--suggest", proposal])
+    else:
+        arguments.append_array(["--", proposal])
     if python == "":
         python = "py" if OS.get_name() == "Windows" else "python3"
         if python == "py":
@@ -103,19 +148,24 @@ func run(proposal, trust):
     OS.set_environment("GODOT", OS.get_executable_path())
     var output = []
     var code = OS.execute(python, arguments, output)
-    finish.call_deferred(code, "".join(output))
+    finish.call_deferred(code, "".join(output), initial, snapshot(proposal))
 
-func finish(code, text):
+func finish(code, text, initial, current):
     if not thread:
         return
     thread.wait_to_finish()
     thread = null
     if not discarded:
+        if code == -2:
+            problem = "Inputs changed since preview. Recheck before trusting the project."
+            refresh(current)
+            return
+        seen = initial
         evidence = read_evidence(code, text)
         if evidence.is_empty():
             problem = ("Python did not start. Set AETHER_PYTHON to its full path and restart Godot."
                     if code == -1 else "review.py returned no usable evidence (exit code %d)." % code)
-    refresh()
+    refresh(current)
 
 # Returns an empty dictionary unless the evidence is complete and agrees with itself.
 static func read_evidence(code, text):
@@ -136,7 +186,9 @@ static func read_evidence(code, text):
             return {}
         if not row.get("outcome") in OUTCOMES:
             return {}
-    var proven = (checks[2].outcome == "passed" and checks[3].outcome == "passed"
+    var proven = (data.get("reason") == null
+            and checks[0].outcome in ["passed", "failed"] and checks[1].outcome in ["passed", "failed"]
+            and checks[2].outcome == "passed" and checks[3].outcome == "passed"
             and data.get("source_unchanged") == true)
     if (data.status == "passed") != (code == 0) or (data.status == "passed" and not proven):
         return {}
@@ -149,24 +201,55 @@ func absolute(path):
     return folder().path_join(path) if path.is_relative_path() else path
 
 # Everything that decides a result. Any change makes the evidence stale.
+func project_files(path, found):
+    var directory = DirAccess.open(path)
+    if not directory:
+        return false
+    directory.include_hidden = true
+    for name in directory.get_directories():
+        if name in [".godot", ".git"]:
+            continue
+        if directory.is_link(name) or not project_files(path.path_join(name), found):
+            return false
+    for name in directory.get_files():
+        if directory.is_link(name):
+            return false
+        var file = path.path_join(name)
+        found[file] = FileAccess.get_sha256(file)
+        if found[file] == "":
+            return false
+    return true
+
 func fingerprint():
-    var found = {}
-    for path in [ProjectSettings.globalize_path(SCENE), absolute(path_edit.text),
-            folder().path_join("locks.json")]:
+    return snapshot(selection())
+
+func snapshot(proposal):
+    var found = {"proposal_path": proposal}
+    if not project_files(ProjectSettings.globalize_path("res://"), found):
+        return {}
+    var files = [folder().path_join("locks.json"), folder().path_join("checks.json")]
+    if not proposal in ["enable", "layer"]:
+        files.append(proposal)
+    for path in files:
         found[path] = FileAccess.get_sha256(path) if FileAccess.file_exists(path) else ""
     return found
 
-func is_stale():
-    return not evidence.is_empty() and fingerprint() != seen
+func is_stale(current = null):
+    return not evidence.is_empty() and (seen.is_empty()
+            or seen.get("proposal_path") != selection()
+            or (fingerprint() if current == null else current) != seen
+            or evidence.get("reason") == "source_changed")
 
 func needs_trust():
     return evidence.get("reason") == "untrusted_project"
 
-func refresh():
-    var stale = is_stale()
+func refresh(current = null):
+    var stale = is_stale(current)
     check_button.text = "Recheck" if evidence or problem else "Check"
     check_button.disabled = thread != null
-    trust_button.visible = needs_trust()
+    mode.disabled = thread != null
+    path_edit.editable = thread == null
+    trust_button.visible = needs_trust() and not stale
     discard_button.disabled = evidence.is_empty() and problem == "" and (thread == null or discarded)
     headline.text = headline_text(stale)
     colour(stale)
@@ -233,9 +316,11 @@ func headline_text(stale):
     if problem:
         return "ERROR: " + problem
     if evidence.is_empty():
+        if mode.selected != 0:
+            return "No result. Press Check to generate and test a change on a copy of the saved scene."
         return "No result. Press Check to test the proposal on a copy. Your scene is never changed."
     if stale:
-        return "STALE: the scene, proposal or locks changed. Recheck before relying on this."
+        return "STALE: project inputs changed or could not be read. Recheck before relying on this."
     var reason = str(evidence.get("reason")).replace("_", " ")
     match evidence.status:
         "passed":
@@ -252,9 +337,15 @@ func headline_text(stale):
 func facts_text():
     if evidence.is_empty() or not evidence.get("node"):
         return ""
-    return "Set collision to %s on %s in %s\nRevision %s, proposed %s" % [
-        "enabled" if evidence.enabled else "disabled", evidence.node, evidence.scene,
+    var action = "Add layer 1" if evidence.get("op") == "add_player_layer" else (
+            "Enable collision" if evidence.enabled else "Disable collision")
+    var summary = "%s on %s in %s\nRevision %s, proposed %s" % [
+        action, evidence.node, evidence.scene,
         evidence.base_hash.left(12), evidence.candidate_hash.left(12)]
+    var spec = evidence.get("geometry")
+    if spec is Dictionary and spec.has_all(["width", "length", "deck_top"]):
+        summary += "  |  Deck %s x %s m, top %s m" % [spec.width, spec.length, spec.deck_top]
+    return summary
 
 func outcome_text(row, stale):
     var text = row.outcome.replace("_", " ")

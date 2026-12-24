@@ -24,7 +24,7 @@ walk.py runs this route headlessly in lanes at x = -1.5, 0 and 1.5. A lane must 
 
 ## Project check
 
-check_projects.py runs review.py on ten small projects built around the dock. Eight must pass: the plain dock, a script file, a sub-scene, an autoload, an autoload stored by uid, an image texture, a named class and a game that saves a file. Two broken projects, one with a missing script and one with a damaged image, must stop with an error. Every source file must keep its bytes. These are small made-up projects. No real third-party game has been tested.
+check_projects.py runs review.py on fifteen small projects built around the dock. The eight original passing cases cover the plain dock, a script file, a sub-scene, an autoload, an autoload stored by uid, an image texture, a named class and a game that saves a file. Two broken projects, one with a missing script and one with a damaged image, must stop with an error. A noisy script prints convincing result lines and logs an unrelated error. Its real measurements must still match the plain dock. A script that prints passing results and quits early must produce an engine error. Three cases use a separate 6 by 16 metre pier with a deck top at 0.5 metres. Enabling its full collider must pass both checks. Shortening or narrowing the collider must fail both checks. Every source file must keep its bytes. These are small made-up projects. No real third-party game has been tested.
 
 ## Release gate
 

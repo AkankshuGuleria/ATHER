@@ -23,7 +23,7 @@ def engine_check(stations, lanes, seen):
     """Stand in for the engine. Record the tested scenes and reply in Godot's format."""
     replies = {"check.gd": iter(stations), "walk.gd": iter(lanes)}
 
-    def check(folder, script):
+    def check(folder, script, spec):
         seen.append((script, (folder / "dock.tscn").read_bytes()))
         reply = next(replies[script])
         if isinstance(reply, Exception):
@@ -31,11 +31,14 @@ def engine_check(stations, lanes, seen):
         if script == "check.gd":
             return f"DOCK {reply}/3\n", 0 if reply == 3 else 1
         return f"WALK {' '.join(reply)}\n", 0 if reply == CROSSED else 1
-    return mock.patch("engine.check", side_effect=check)
+    return mock.patch("engine.review_check", side_effect=check)
 
 
 class ReviewTests(unittest.TestCase):
     def setUp(self):
+        config = tempfile.TemporaryDirectory()
+        self.addCleanup(config.cleanup)
+        mock.patch.object(proposals, "CHECKS", Path(config.name) / "checks.json").start()
         self.trust = mock.patch("project.trusted", return_value=True)
         self.trust.start()
         self.addCleanup(mock.patch.stopall)
@@ -47,6 +50,26 @@ class ReviewTests(unittest.TestCase):
 
     def outcomes(self, evidence):
         return [row["outcome"] for row in evidence["checks"]]
+
+    def test_rejected_suggestion_cannot_record_trust(self):
+        with mock.patch("project.trust") as remember, contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(review.main(["--suggest", "layer", "--trust"]), 1)
+        self.assertEqual(json.loads(out.getvalue())["reason"], "no_change")
+        remember.assert_not_called()
+
+    def test_trust_write_failure_returns_evidence(self):
+        with mock.patch("project.trust", side_effect=OSError), mock.patch("project.staged") as stage:
+            evidence = review.review(suggest="enable", trust=True)
+        stage.assert_not_called()
+        self.assertEqual((evidence["status"], evidence["reason"]), ("error", "trust_write_failed"))
+
+    def test_generated_preview_needs_trust(self):
+        with mock.patch("project.trusted", return_value=False), mock.patch("project.staged") as stage:
+            evidence = review.review(suggest="enable")
+        stage.assert_not_called()
+        self.assertEqual(evidence["reason"], "untrusted_project")
+        self.assertIn("+disabled = false", evidence["diff"])
+        self.assertEqual(len(evidence["proposal_hash"]), 64)
 
     def test_passed(self):
         evidence = self.go()
@@ -129,6 +152,40 @@ class ReviewTests(unittest.TestCase):
                 evidence = self.go()
         self.assertEqual((evidence["status"], evidence["reason"], evidence["source_unchanged"]),
                          ("failed", "source_changed", False))
+
+    def test_changed_inputs_invalidate_passing_checks(self):
+        check_all = review.check_all
+        for change in ("script", "proposal", "locks", "delete", "checks"):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                game = root / "game"
+                game.mkdir()
+                scene = game / "dock.tscn"
+                scene.write_bytes(SOURCE)
+                script = game / "lab.gd"
+                script.write_bytes(b"extends Node")
+                proposal = root / "proposal.json"
+                proposal.write_bytes(EXAMPLE.read_bytes())
+                locks = root / "locks.json"
+
+                def run(evidence, folders):
+                    check_all(evidence, folders)
+                    if change == "delete":
+                        scene.unlink()
+                    elif change == "checks":
+                        proposals.CHECKS.write_text(json.dumps(proposals.DEFAULT_CHECKS))
+                    elif change == "locks":
+                        locks.write_text('{"schema":1,"locked":{}}')
+                    else:
+                        path = script if change == "script" else proposal
+                        path.write_bytes(path.read_bytes() + b" ")
+
+                with mock.patch.object(verify, "GAME", game), mock.patch.object(proposals, "GAME", game), \
+                        mock.patch.object(proposals, "LOCKS", locks), mock.patch("review.check_all", run):
+                    evidence = self.go(path=proposal)
+                self.assertEqual(self.outcomes(evidence)[2:], ["passed", "passed"])
+                self.assertEqual((evidence["status"], evidence["reason"], evidence["source_unchanged"]),
+                                 ("failed", "source_changed", False))
 
     def test_command_output_and_report(self):
         with tempfile.TemporaryDirectory() as tmp:

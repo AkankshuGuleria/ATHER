@@ -7,10 +7,13 @@ from pathlib import Path
 import re
 import sys
 
+import project
 from verify import GAME, ROOT
 
 LOCKS = ROOT / "locks.json"
 SCENE = "game/dock.tscn"
+CHECKS = ROOT / "checks.json"
+DEFAULT_CHECKS = {"schema": 1, "scene": SCENE, "width": 4, "length": 10, "deck_top": 0.2}
 FIELDS = {"schema": int, "op": str, "scene": str, "node": str, "enabled": bool, "base_hash": str}
 ALLOWED = {"schema": 1, "op": "set_collision_enabled", "scene": SCENE, "node": "Dock/Collision"}
 MAX_BYTES = 65536
@@ -41,7 +44,40 @@ def strict_json(data):
     return value
 
 
-def parse(data):
+def read_checks():
+    try:
+        if project.is_link(CHECKS):
+            raise Rejected("invalid_checks")
+        return CHECKS.read_bytes()
+    except FileNotFoundError:
+        return None
+    except OSError:
+        raise Rejected("invalid_checks") from None
+
+
+def parse_checks(data):
+    """Only project-owned data can select a scene or set expected geometry."""
+    if data is None:
+        return DEFAULT_CHECKS.copy()
+    try:
+        spec = strict_json(data)
+    except Rejected:
+        raise Rejected("invalid_checks") from None
+    if (spec.keys() != DEFAULT_CHECKS.keys() or type(spec["schema"]) is not int
+            or spec["schema"] != 1 or not isinstance(spec["scene"], str)
+            or not re.fullmatch(r"game/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.tscn", spec["scene"])):
+        raise Rejected("invalid_checks")
+    reserved = r"(?i:con|prn|aux|nul|com[0-9]|lpt[0-9])"
+    if any(re.fullmatch(reserved, part.split(".")[0]) for part in spec["scene"].split("/")):
+        raise Rejected("invalid_checks")
+    # Leave room for three capsule lanes, end checkpoints and the ten-second walk.
+    for name, low, high in (("width", 3, 100), ("length", 4, 24), ("deck_top", 0, 10)):
+        if type(spec[name]) not in (int, float) or not low <= spec[name] <= high:
+            raise Rejected("invalid_checks")
+    return spec
+
+
+def parse(data, scene=SCENE):
     """Return the proposal, or raise Rejected unless every field is expected and typed."""
     proposal = strict_json(data)
     if set(proposal) - set(FIELDS):
@@ -52,13 +88,13 @@ def parse(data):
         # An exact type, because True is an int in Python.
         if type(proposal[name]) is not kind:
             raise Rejected("wrong_type")
-    for name, value in ALLOWED.items():
+    for name, value in {**ALLOWED, "scene": scene}.items():
         if proposal[name] != value:
             raise Rejected(f"unsupported_{name}")
     return proposal
 
 
-def parse_locks(data):
+def parse_locks(data, scene=SCENE):
     """Return the locked node paths for the scene. No file means no locks."""
     if data is None:
         return []
@@ -69,11 +105,11 @@ def parse_locks(data):
     if set(locks) != {"schema", "locked"} or type(locks["schema"]) is not int or locks["schema"] != 1:
         raise Rejected("invalid_locks")
     locked = locks["locked"]
-    if (not isinstance(locked, dict) or set(locked) - {SCENE}
+    if (not isinstance(locked, dict) or set(locked) - {scene}
             or not all(isinstance(nodes, list) and all(isinstance(node, str) for node in nodes)
                        for nodes in locked.values())):
         raise Rejected("invalid_locks")
-    return locked.get(SCENE, [])
+    return locked.get(scene, [])
 
 
 def unquoted(line):
@@ -132,7 +168,8 @@ def candidate(source, proposal, locked=()):
     if len(matches) != 1:
         raise Rejected("ambiguous_node" if matches else "node_not_found")
     _, attributes, start, end = matches[0]
-    if attributes.get(b"type") != b"CollisionShape3D":
+    layer = proposal["op"] == "add_player_layer"
+    if attributes.get(b"type") != (b"StaticBody3D" if layer else b"CollisionShape3D"):
         raise Rejected("wrong_node_type")
 
     # Godot also reads indented, quoted and same-line settings, which could override
@@ -146,6 +183,22 @@ def candidate(source, proposal, locked=()):
                  for number in range(start + 1, end)]
         return [(number, match[1]) for number, match in found if match]
 
+    if layer:
+        # Only add the player's bit. Preserve every other layer and the collision mask.
+        layers = values(b"collision_layer")
+        if not layers:
+            raise Rejected("no_change")  # Godot defaults to layer 1.
+        if len(layers) != 1 or not re.fullmatch(rb"0|[1-9][0-9]{0,9}", layers[0][1]):
+            raise Rejected("unsupported_property")
+        number, old = layers[0]
+        mask = int(old)
+        if mask > 0xffffffff:
+            raise Rejected("unsupported_property")
+        if mask & 1:
+            raise Rejected("no_change")
+        lines[number] = lines[number].replace(old, str(mask | 1).encode(), 1)
+        return b"".join(lines)
+
     shapes = [re.fullmatch(rb'SubResource\("([^"]+)"\)', value) for _, value in values(b"shape")]
     if len(shapes) != 1 or not shapes[0]:
         raise Rejected("shape_missing")
@@ -154,6 +207,8 @@ def candidate(source, proposal, locked=()):
     if len(kinds) != 1 or not kinds[0].endswith(b"Shape3D"):
         raise Rejected("shape_missing")
     disabled = values(b"disabled")
+    if not disabled and proposal.get("generated"):
+        raise Rejected("no_change")
     if len(disabled) != 1 or disabled[0][1] not in (b"true", b"false"):
         raise Rejected("unsupported_property")
     number, old = disabled[0]
@@ -167,15 +222,48 @@ def candidate(source, proposal, locked=()):
 
 def check(data):
     """Return the proposal, the saved scene and its candidate."""
-    proposal = parse(data)
+    return check_inputs(data)[:3]
+
+
+def read_locks():
     try:
-        locks = LOCKS.read_bytes()
+        if project.is_link(LOCKS):
+            raise Rejected("invalid_locks")
+        return LOCKS.read_bytes()
     except FileNotFoundError:
-        locks = None
+        return None
     except OSError:
         raise Rejected("invalid_locks") from None
-    source = (GAME / "dock.tscn").read_bytes()
-    return proposal, source, candidate(source, proposal, parse_locks(locks))
+
+
+def check_inputs(data, suggest=None):
+    """Keep the exact configuration and lock bytes for freshness checks."""
+    raw = read_checks()
+    spec = parse_checks(raw)
+    proposal = parse(data, spec["scene"]) if suggest is None else None
+    locks = read_locks()
+    try:
+        path = GAME
+        if project.is_link(path):
+            raise Rejected("project_has_links")
+        for part in spec["scene"].split("/")[1:]:
+            path = path / part
+            if project.is_link(path):
+                raise Rejected("project_has_links")
+        source = path.read_bytes()
+    except OSError:
+        raise Rejected("unreadable_scene") from None
+    if suggest is not None:
+        proposal = {**ALLOWED, "scene": spec["scene"], "generated": True,
+                    "base_hash": hashlib.sha256(source).hexdigest()}
+        if suggest == "enable":
+            proposal["enabled"] = True
+        elif suggest == "layer":
+            proposal.update(op="add_player_layer", node="Dock")
+        else:
+            raise Rejected("unsupported_op")
+    changed = candidate(source, proposal, parse_locks(locks, spec["scene"]))
+    return proposal, source, changed, locks, spec, raw
 
 
 def main(argv=None):

@@ -3,10 +3,10 @@ extends SceneTree
 # crossed, fell (below the water), missed (not standing on Dock at a
 # checkpoint) or late (no finish within ten seconds).
 
-const LANES = [-1.5, 0.0, 1.5]
-const CHECKPOINTS = [4.0, 0.0, -4.0]
-const START_Z = 4.5
-const FINISH_Z = -4.5
+var half_width = 2.0
+var half_length = 5.0
+var deck_top = 0.2
+var checkpoints = []
 const SPEED = 3.0
 const GRAVITY = 9.8
 const SETTLE_SECONDS = 0.5
@@ -16,13 +16,30 @@ const HEIGHT = 1.8
 # The fixture has no player scene. Replace with the real player's mask when it does.
 const PLAYER_MASK = 1
 
+func report(message):
+    var args = OS.get_cmdline_user_args()
+    if args.size() != 6 or args[0] != "--aether-result":
+        print(message)
+        return
+    var file = FileAccess.open(args[1], FileAccess.WRITE)
+    if file:
+        file.store_string(message)
+        file.close()
+
 func _initialize():
     run.call_deferred()
 
 func run():
-    var scene = load("res://dock.tscn")
+    var args = OS.get_cmdline_user_args()
+    var path = "dock.tscn"
+    if args.size() == 6 and args[0] == "--aether-result":
+        path = args[2]
+        half_width = args[3].to_float() / 2
+        half_length = args[4].to_float() / 2
+        deck_top = args[5].to_float()
+    var scene = load("res://" + path)
     if scene == null:
-        print("LOAD FAILED")
+        report("LOAD FAILED")
         quit(2)
         return
     var lab = scene.instantiate()
@@ -30,7 +47,8 @@ func run():
     var dock = lab.get_node("Dock")
     var water = lab.get_node("Water").global_position.y
     var players = []
-    for x in LANES:
+    checkpoints = [half_length - 1.0, 0.0, 1.0 - half_length]
+    for x in [0.5 - half_width, 0.0, half_width - 0.5]:
         players.append({"body": spawn(x), "next": 0, "outcome": ""})
     await physics_frame
     var step = 1.0 / Engine.physics_ticks_per_second
@@ -41,7 +59,7 @@ func run():
             if player.outcome == "":
                 player.outcome = advance(player, speed, step, dock, water)
     var outcomes = players.map(func(p): return p.outcome if p.outcome != "" else "late")
-    print("WALK ", " ".join(outcomes))
+    report("WALK " + " ".join(outcomes))
     quit(0 if outcomes.all(func(o): return o == "crossed") else 1)
 
 # The node origin sits at the player's feet.
@@ -56,7 +74,7 @@ func spawn(x):
     body.collision_layer = 0
     body.collision_mask = PLAYER_MASK
     body.add_child(collision)
-    body.position = Vector3(x, 0.3, START_Z)
+    body.position = Vector3(x, deck_top + 0.1, half_length - 0.5)
     root.add_child(body)
     return body
 
@@ -66,12 +84,12 @@ func advance(player, speed, step, dock, water):
     body.move_and_slide()
     if body.global_position.y < water:
         return "fell"
-    if player.next < CHECKPOINTS.size() and body.global_position.z <= CHECKPOINTS[player.next]:
+    if player.next < checkpoints.size() and body.global_position.z <= checkpoints[player.next]:
         if not stands_on(body, dock):
             return "missed"
         player.next += 1
-    if body.global_position.z <= FINISH_Z:
-        return "crossed" if player.next == CHECKPOINTS.size() else "missed"
+    if body.global_position.z <= 0.5 - half_length:
+        return "crossed" if player.next == checkpoints.size() else "missed"
     return ""
 
 func stands_on(body, dock):
