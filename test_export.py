@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from unittest import mock
 import zipfile
+import zlib
 
 import check_export
 import engine
@@ -36,9 +37,40 @@ class ExportTests(unittest.TestCase):
                 export_template.verified(self.folder)
             self.assertFalse((self.folder / name).exists())
             with mock.patch.object(export_template, "SHA256", hashlib.sha256(archive.read_bytes()).hexdigest()), \
-                    contextlib.redirect_stdout(io.StringIO()):
+                    mock.patch.dict(export_template.BINARIES, {check_export.sys.platform: hashlib.sha256(b"native").hexdigest()}):
                 self.assertEqual(export_template.verified(self.folder).read_bytes(), b"native")
         self.assertFalse((self.folder / "other").exists())
+
+    def test_native_download_checks_both_hashes_and_reuses_verified_cache(self):
+        name = export_template.native_name()
+        platform = check_export.sys.platform
+        packed = zlib.compress(b"native")[2:-4]
+        hashes = {platform: ("0-7", hashlib.sha256(packed).hexdigest())}
+        with mock.patch.object(verify, "RESULTS", self.folder), \
+                mock.patch.dict(export_template.STREAMS, hashes), \
+                mock.patch("subprocess.run") as fetch:
+            fetch.return_value.stdout = b"corrupt"
+            with self.assertRaisesRegex(ValueError, "Compressed template"):
+                export_template.prepare()
+            fetch.return_value.stdout = packed
+            with self.assertRaisesRegex(ValueError, "Native release"):
+                export_template.prepare()
+            self.assertFalse((self.folder / name).exists())
+            with mock.patch.dict(export_template.BINARIES, {platform: hashlib.sha256(b"native").hexdigest()}):
+                self.assertEqual(export_template.prepare().read_bytes(), b"native")
+                self.assertEqual(export_template.prepare(), self.folder / name)
+                (self.folder / name).write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+                    export_template.prepare()
+                self.assertEqual((self.folder / name).read_bytes(), b"changed")
+            self.assertEqual(fetch.call_count, 3)
+
+    def test_missing_cache_cannot_initiate_download(self):
+        with mock.patch.object(verify, "RESULTS", self.folder), mock.patch.dict("os.environ", GODOT_TEMPLATES=""), \
+                mock.patch("subprocess.run") as fetch:
+            with self.assertRaisesRegex(ValueError, "offline test"):
+                export_template.verified(self.folder)
+            fetch.assert_not_called()
 
     def test_stage_excludes_editor_and_planner(self):
         files = check_export.inputs()
@@ -95,7 +127,7 @@ class ExportTests(unittest.TestCase):
 
     def test_both_release_variants_and_ten_repetitions(self):
         record = {"trials": []}
-        with mock.patch("engine.check", return_value=(GOOD, 0)) as editor, \
+        with mock.patch("engine.review_check", return_value=(GOOD, 0)) as editor, \
                 mock.patch("check_export.build", return_value=self.binary) as build, \
                 mock.patch("engine.run_release", side_effect=[(BAD, 1)] + [(GOOD, 0)] * 10) as launch, \
                 contextlib.redirect_stdout(io.StringIO()):
@@ -108,6 +140,19 @@ class ExportTests(unittest.TestCase):
         source = (verify.GAME / "dock.tscn").read_bytes()
         self.assertEqual([call.args[2] for call in build.call_args_list], [source, verify.proposal(source)])
 
+    def test_changed_source_invalidates_success(self):
+        files = check_export.inputs()
+        changed = {**files, "dock.tscn": files["dock.tscn"] + b"\n"}
+        record = {"status": "error", "trials": []}
+        with mock.patch("check_export.inputs", side_effect=[files, changed]), \
+                mock.patch("engine.review_check", return_value=(GOOD, 0)), \
+                mock.patch("check_export.build", return_value=self.binary), \
+                mock.patch("engine.run_release", side_effect=[(BAD, 1)] + [(GOOD, 0)] * 10), \
+                contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "inputs changed"):
+            check_export.check(record, self.binary)
+        self.assertFalse(record["source_unchanged"])
+        self.assertNotEqual(record["status"], "passed")
+
     def test_false_positive_negative_control_fails(self):
         record = {"trials": []}
         with self.assertRaises(RuntimeError), contextlib.redirect_stdout(io.StringIO()):
@@ -117,7 +162,7 @@ class ExportTests(unittest.TestCase):
     def test_timeout_recorded_and_existing_report_protected(self):
         with mock.patch.object(verify, "RESULTS", self.folder), \
                 mock.patch("export_template.verified", return_value=self.binary), \
-                mock.patch("engine.check", side_effect=subprocess.TimeoutExpired("godot", 30)), \
+                mock.patch("engine.review_check", side_effect=subprocess.TimeoutExpired("godot", 30)), \
                 contextlib.redirect_stderr(io.StringIO()):
             report = self.folder / "failed.json"
             args = ["--report", str(report)]

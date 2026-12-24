@@ -40,7 +40,7 @@ R38,High,AI,NPC latency,Timeout mock inference. Confirm fallback behavior contin
 R39,High,Performance,Background load,Run indexing during gameplay. Check scheduling budget.,Open,
 R40,Critical,Core,AETHER lock-in,Open native project without assistant and run scene.,Open,
 R41,High,Design,Difficulty drift,Compare completion rates against approved difficulty range.,Open,
-R42,Critical,QA,Editor-only success,Run route from clean exported build without editor.,Open,
+R42,Critical,QA,Editor-only success,Run route from clean exported build without editor.,Mitigated,https://github.com/AkankshuGuleria/ATHER/actions/runs/51647132574
 R43,High,Performance,Unsupported hardware,Simulate unsupported renderer. Offer compatible profile or explain.,Open,
 R44,High,QA,Unreachable world,Remove bridge and confirm route fails.,Open,
 R45,High,QA,Benchmark overfitting,Run held-out scene and report regression separately.,Open,

@@ -11,6 +11,7 @@ import tempfile
 
 import engine
 import export_template
+import proposals
 import verify
 import walk
 
@@ -106,7 +107,8 @@ def check(record, template):
     record["candidate_sha256"] = hashlib.sha256(fixed).hexdigest()
     try:
         with verify.isolated(fixed, "walk.gd") as folder:
-            trials(record, "editor", CROSSED, TRIALS, lambda: engine.check(folder, "walk.gd"))
+            trials(record, "editor", CROSSED, TRIALS,
+                   lambda: engine.review_check(folder, "walk.gd", proposals.DEFAULT_CHECKS))
         for kind, scene, expected, count in (("disabled_release", original, FELL, 1),
                                              ("release", fixed, CROSSED, TRIALS)):
             with tempfile.TemporaryDirectory() as tmp:
@@ -123,7 +125,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", help="new JSON file inside local-results")
     args = parser.parse_args(argv)
-    if args.report:
+    if args.report is not None:
         try:
             verify.report_path(args.report)
         except (OSError, ValueError) as error:
@@ -138,7 +140,7 @@ def main(argv=None):
         if any(row["outcome"] == "failed" for row in record["trials"]):
             record["status"] = "failed"
         print(f"FAIL | {error}", file=sys.stderr)
-    if args.report:
+    if args.report is not None:
         verify.save(record, args.report)
     if record["status"] != "passed":
         return 1

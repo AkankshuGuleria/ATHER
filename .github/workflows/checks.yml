@@ -85,17 +85,7 @@ jobs:
       - name: Prepare Godot release templates
         if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
         id: templates
-        shell: python
-        run: |
-          import os
-          from pathlib import Path
-          import subprocess
-
-          target = Path(os.environ["RUNNER_TEMP"]) / "templates.tpz"
-          url = "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz"
-          subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", target, url], check=True)
-          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              print(f"GODOT_TEMPLATES={target}", file=env)
+        run: python export_template.py
       - name: Export and launch native release offline
         if: ${{ !cancelled() && steps.templates.outcome == 'success' }}
         run: python check_export.py --report local-results/export.json
