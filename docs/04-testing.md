@@ -40,10 +40,13 @@ To reproduce locally, set GODOT as described in the README and set AETHER_PYTHON
     python check_panel.py
     python check_index.py
     python check_planner.py
+    python benchmark.py --mode smoke
 
 The index check uses Godot to rename a node and remove an instance in a temporary project. Both directions of the dependency must disappear on the next query, and the newly saved scene must keep its bytes.
 
 The planner check compares the fixture, rule and mock on temporary copies. All three must produce the same diff, candidate digest and four Godot outcomes. Healthy and ambiguous scenes must stop before trust or testing.
+
+Both runners exercise the benchmark timing, memory sampling and report path headlessly. Ubuntu also runs `xvfb-run -a python benchmark.py --mode quick` with Mesa software Vulkan. Neither diagnostic makes a performance decision. Run the [full benchmark](05-hardware.md#running-the-benchmark-a09) on the target device.
 
 Each suite has its own step. A failure leaves the job red while the other checks continue. The last step checks tracked files against the checkout. Project and panel tests use temporary copies. A green run covers the prototype checks only. Export and apply recovery remain separate release gates.
 

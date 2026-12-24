@@ -82,6 +82,15 @@ jobs:
       - name: Compare offline planners with the manual fixture
         if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
         run: python check_planner.py
+      - name: Exercise three benchmark pairs without a display
+        if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
+        run: python benchmark.py --mode smoke
+      - name: Render the benchmark route with software Vulkan
+        if: ${{ !cancelled() && steps.engine.outcome == 'success' && runner.os == 'Linux' }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 xvfb xauth
+          xvfb-run -a python benchmark.py --mode quick
       - name: Check tracked files for changes
         if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
         run: git diff --exit-code HEAD --

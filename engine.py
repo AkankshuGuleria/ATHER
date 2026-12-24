@@ -14,14 +14,16 @@ class LoadFailed(RuntimeError):
     """Godot ran, but it could not open the scene."""
 
 
-def run(folder, *arguments, timeout=30, stderr_only=False):
+def run(folder, *arguments, timeout=30, stderr_only=False, rendered=False):
     """Run Godot on a project folder. Return its output and exit code.
 
     Each run gets an empty user folder that is deleted afterwards. A tested game can
     therefore neither read nor overwrite the developer's real saved games and settings.
     """
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data:
-        result = subprocess.run([os.getenv("GODOT", "godot"), "--headless", "--path", str(folder),
+        display = (["--audio-driver", "Dummy", "--rendering-method", "mobile", "--disable-vsync",
+                    "--resolution", "160x90", "--position", "-10000,-10000"] if rendered else ["--headless"])
+        result = subprocess.run([os.getenv("GODOT", "godot"), *display, "--path", str(folder),
                                  *arguments], capture_output=True, encoding="utf-8",
                                 errors="backslashreplace", timeout=timeout,
                                 env={**os.environ, **dict.fromkeys(USER_FOLDERS, data)})

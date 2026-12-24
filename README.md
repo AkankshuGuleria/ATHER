@@ -29,6 +29,7 @@ Linux Mint / macOS (adjust for your binary)
    To test a different rectangular dock, see the [check file format](docs/09-contract.md#developer-owned-checks-b03). Put checks.json next to review.py and use the same scene path and its saved SHA-256 in the proposal. The editor shows the tested dimensions.
    Run `python scene_index.py` to inspect the saved scene, its dependencies and the files that use it. See [scene indexing](docs/03-agents.md#scene-index-a07) for other queries and limitations.
    To try the optional offline planner, run `python review.py --planner rule` or `python review.py --planner mock`. Both use the same project trust and checks as file review. See [offline planners](docs/03-agents.md#offline-planners-a08).
+   For the optional rendered benchmark, run `python benchmark.py` with Godot 4.8 and a graphics device. Allow about ten minutes for six runs. See [benchmark modes and results](docs/05-hardware.md#running-the-benchmark-a09).
    GitHub Actions runs the [full check suite](docs/04-testing.md#github-actions) on Windows and Linux for each push.
 4. Missing executable? Check GODOT and run the binary with --version. Unexpected fixture? Compare against a fresh extraction. Editor resaves or CRLF conversion can change the expected bytes. Never overwrite your own work to reset a test.
 5. Optional Git setup in a new extracted folder only. Run git init, then git add . and git commit -m "Baseline dock lab". Use a private working copy. No distribution license has been chosen.
