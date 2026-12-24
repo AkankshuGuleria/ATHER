@@ -9,7 +9,7 @@ B01,M2,Tools,Test a copy of the whole project,A04,Scenes with scripts and sub-sc
 B02,M2,QA,Trustworthy evidence,B01,Scene output cannot pose as a result and unrelated logged errors do not block and changed inputs turn results stale,Reviewed
 B03,M2,QA,Developer-owned check file,B02,A second scene of another size passes and fails correctly without code changes,Reviewed
 B04,M2,Editor,Create proposals from the editor,B03,Disabled shapes and wrong layers reach evidence without hand-written JSON,Reviewed
-B05,M2,Tools,Automatic checks on GitHub,B01,Every push runs the full set on Windows and Linux,Awaiting hosted verification
+B05,M2,Tools,Automatic checks on GitHub,B01,Every push runs the full set on Windows and Linux,Reviewed
 A05,M2,Core,Single-file apply and restore,A04 + B03,Concurrent edits preserved and interrupted writes recover,On hold
 A07,M2,Tools,Scene dependency index,A06,Manual resave invalidates stale relations,Queued
 A08,M2,AI,Optional planner adapter,A07,Offline fixture and mock planner share validators,Queued
