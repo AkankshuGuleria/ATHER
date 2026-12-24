@@ -11,7 +11,7 @@ B03,M2,QA,Developer-owned check file,B02,A second scene of another size passes a
 B04,M2,Editor,Create proposals from the editor,B03,Disabled shapes and wrong layers reach evidence without hand-written JSON,Reviewed
 B05,M2,Tools,Automatic checks on GitHub,B01,Every push runs the full set on Windows and Linux,Reviewed
 A05,M2,Core,Single-file apply and restore,A04 + B03,Concurrent edits preserved and interrupted writes recover,On hold
-A07,M2,Tools,Scene dependency index,A06,Manual resave invalidates stale relations,Awaiting hosted verification
+A07,M2,Tools,Scene dependency index,A06,Manual resave invalidates stale relations,Reviewed
 A08,M2,AI,Optional planner adapter,A07,Offline fixture and mock planner share validators,Queued
 A09,M2,Performance,Benchmark representative scene,A06,Three repeated paired runs include frame and memory data,Queued
 A10,M3,QA,Export smoke test,A08 + A09,Clean offline build loads and completes route,Queued
