@@ -1,0 +1,81 @@
+name: AETHER checks
+
+on: [push, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Godot 4.8 / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            binary: Godot_v4.8-stable_linux.x86_64
+            sha256: df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893
+          - os: windows-2025
+            binary: Godot_v4.8-stable_win64.exe
+            sha256: a7e86c1dcbf8a1846f5f26c3d35a2bdd222459b5fc74c52f13f4422941e38001
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Download and verify Godot
+        id: engine
+        shell: python
+        env:
+          BINARY: ${{ matrix.binary }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          import hashlib
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+          import zipfile
+
+          name = os.environ["BINARY"]
+          url = f"https://github.com/godotengine/godot-builds/releases/download/4.8-stable/{name}.zip"
+          folder = Path(os.environ["RUNNER_TEMP"]) / "aether-godot"
+          folder.mkdir()
+          archive = folder / "godot.zip"
+          subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", archive, url], check=True)
+          with archive.open("rb") as stream:
+              if hashlib.file_digest(stream, "sha256").hexdigest() != os.environ["SHA256"]:
+                  raise SystemExit("Godot archive checksum mismatch")
+          with zipfile.ZipFile(archive) as package:
+              binary = Path(package.extract(name, folder))
+          binary.chmod(0o755)
+          subprocess.run([binary, "--version"], check=True)
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              print(f"GODOT={binary}", file=env)
+              print(f"AETHER_PYTHON={sys.executable}", file=env)
+
+      - name: Dock reproduction
+        run: python verify.py
+      - name: Unit tests
+        if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
+        run: python -m unittest -v
+      - name: Player traversal
+        if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
+        run: python walk.py
+      - name: Negative fixtures
+        if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
+        run: python negatives.py
+      - name: Project integration
+        if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
+        run: python check_projects.py
+      - name: Editor panel
+        if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
+        run: python check_panel.py
+      - name: Check tracked files for changes
+        if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
+        run: git diff --exit-code HEAD --

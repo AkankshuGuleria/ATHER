@@ -164,7 +164,7 @@ func finish(code, text, initial, current):
         evidence = read_evidence(code, text)
         if evidence.is_empty():
             problem = ("Python did not start. Set AETHER_PYTHON to its full path and restart Godot."
-                    if code == -1 else "review.py returned no usable evidence (exit code %d)." % code)
+                    if code in [-1, 126, 127] else "review.py returned no usable evidence (exit code %d)." % code)
     refresh(current)
 
 # Returns an empty dictionary unless the evidence is complete and agrees with itself.

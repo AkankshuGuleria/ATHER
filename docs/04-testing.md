@@ -26,6 +26,21 @@ walk.py runs this route headlessly in lanes at x = -1.5, 0 and 1.5. A lane must 
 
 check_projects.py runs review.py on fifteen small projects built around the dock. The eight original passing cases cover the plain dock, a script file, a sub-scene, an autoload, an autoload stored by uid, an image texture, a named class and a game that saves a file. Two broken projects, one with a missing script and one with a damaged image, must stop with an error. A noisy script prints convincing result lines and logs an unrelated error. Its real measurements must still match the plain dock. A script that prints passing results and quits early must produce an engine error. Three cases use a separate 6 by 16 metre pier with a deck top at 0.5 metres. Enabling its full collider must pass both checks. Shortening or narrowing the collider must fail both checks. Every source file must keep its bytes. These are small made-up projects. No real third-party game has been tested.
 
+## GitHub Actions
+
+The AETHER checks workflow runs on every push and supports manual runs from the Actions tab. Windows Server 2025 and Ubuntu 24.04 each use Python 3.12 and Godot 4.8 stable. The workflow verifies the SHA-256 of each official archive before extraction. When updating Godot, update both filenames, the release URL and both digests from the official godot-builds release.
+
+To reproduce locally, set GODOT as described in the README and set AETHER_PYTHON to the same Python executable used below. Run these commands from the repository root on a trusted checkout.
+
+    python verify.py
+    python -m unittest -v
+    python walk.py
+    python negatives.py
+    python check_projects.py
+    python check_panel.py
+
+Each suite has its own step. A failure leaves the job red while the other checks continue. The last step checks tracked files against the checkout. Project and panel tests use temporary copies. A green run covers the prototype checks only. Export and apply recovery remain separate release gates.
+
 ## Release gate
 
 Require a passing positive case, all deliberate defects detected, a successful offline export smoke test and a restored preimage after interrupted apply. Fail closed on missing evidence, engine errors and timeouts. Never count a skipped test as passing.
