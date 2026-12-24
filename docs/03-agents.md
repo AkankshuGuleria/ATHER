@@ -20,6 +20,16 @@ Every query rebuilds the graph from saved bytes, including reverse links, so a t
 
 The planner sees the task and selected node metadata. It returns a proposed operation and rationale. It cannot run code or grade itself. A separate validator owns permissions. A separate checker owns pass criteria. Reuse the same path for manual proposals.
 
+## Offline planners (A08)
+
+Use `python review.py --planner rule` for the deterministic repair or `python review.py --planner mock` to exercise a simulated provider. File review and editor suggestions still work without the planner module. Choose exactly one input per run.
+
+Both built-in adapters are local Python functions. The host refreshes the scene index and reads the saved collision property. It passes only the task, project-relative scene, selected node path and type, scene digest, disabled state and effective lock flag. The only supported task is enabling Dock/Collision. The adapter returns JSON bytes containing a proposal in the [manual format](09-contract.md) and a printable rationale of 1 to 256 characters. A null proposal means abstention. The adapters have no network or model dependency. They run in the same Python process, so only trusted adapter code belongs here.
+
+The host treats replies as data. It rejects duplicate keys, extra fields, attempts to disable a shape, a different scene and a changed revision. The same proposal validator used for manual files rechecks the saved bytes, schema, node, shape and locks. The same Godot review runs both checks on both copies. A rationale never counts as evidence. The console shows it, and saved reports omit it and the diff.
+
+An already enabled shape yields planner_abstained. Ambiguous scene indexing yields index_unavailable. An invalid envelope yields invalid_planner_reply or a JSON validation error. A provider exception yields planner_error. These outcomes exit nonzero, skip all checks and do not record trust. For an accepted proposal the usual trust prompt applies. Only use --trust on projects whose scripts you trust.
+
 ## Offline and cost policy
 
 Default to zero network requests and zero paid inference. If cloud planning is later enabled, show outbound fields and estimated cost before submission. Track input and output usage per run. Stop when pricing is unknown or the project cap is reached.

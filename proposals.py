@@ -148,6 +148,30 @@ def covers(lock, node):
     return lock == "." or node == lock or node.startswith(lock + "/")
 
 
+def property_values(lines, start, end):
+    """Collect plain assignments with their line numbers, preserving duplicates."""
+    found = {}
+    for number in range(start + 1, end):
+        line = lines[number]
+        if not line.strip():
+            continue
+        # Quoted, indented or same-line settings could override the edited one.
+        if not re.fullmatch(rb"\w[\w/]* = [^=]+", unquoted(line)):
+            raise Rejected("unsupported_property")
+        name, value = line.split(b" = ", 1)
+        found.setdefault(name, []).append((number, value.strip()))
+    return found
+
+
+def disabled_property(values):
+    disabled = values.get(b"disabled", [])
+    if not disabled:
+        return None, b"false"  # Godot default
+    if len(disabled) != 1 or disabled[0][1] not in (b"true", b"false"):
+        raise Rejected("unsupported_property")
+    return disabled[0]
+
+
 def candidate(source, proposal, locked=()):
     """Return the scene bytes with the one property changed, or raise Rejected."""
     if hashlib.sha256(source).hexdigest() != proposal["base_hash"]:
@@ -172,20 +196,10 @@ def candidate(source, proposal, locked=()):
     if attributes.get(b"type") != (b"StaticBody3D" if layer else b"CollisionShape3D"):
         raise Rejected("wrong_node_type")
 
-    # Godot also reads indented, quoted and same-line settings, which could override
-    # the edited one. Accept only the plain form that the editor writes.
-    for line in lines[start + 1:end]:
-        if line.strip() and not re.fullmatch(rb"\w[\w/]* = [^=]+", unquoted(line)):
-            raise Rejected("unsupported_property")
-
-    def values(name):
-        found = [(number, re.fullmatch(name + rb"\s*=\s*(.*?)\s*", lines[number]))
-                 for number in range(start + 1, end)]
-        return [(number, match[1]) for number, match in found if match]
-
+    values = property_values(lines, start, end)
     if layer:
         # Only add the player's bit. Preserve every other layer and the collision mask.
-        layers = values(b"collision_layer")
+        layers = values.get(b"collision_layer", [])
         if not layers:
             raise Rejected("no_change")  # Godot defaults to layer 1.
         if len(layers) != 1 or not re.fullmatch(rb"0|[1-9][0-9]{0,9}", layers[0][1]):
@@ -199,19 +213,16 @@ def candidate(source, proposal, locked=()):
         lines[number] = lines[number].replace(old, str(mask | 1).encode(), 1)
         return b"".join(lines)
 
-    shapes = [re.fullmatch(rb'SubResource\("([^"]+)"\)', value) for _, value in values(b"shape")]
+    shapes = [re.fullmatch(rb'SubResource\("([^"]+)"\)', value) for _, value in values.get(b"shape", [])]
     if len(shapes) != 1 or not shapes[0]:
         raise Rejected("shape_missing")
     kinds = [part[1].get(b"type", b"") for part in parts
              if part[0] == b"sub_resource" and part[1].get(b"id") == shapes[0][1]]
     if len(kinds) != 1 or not kinds[0].endswith(b"Shape3D"):
         raise Rejected("shape_missing")
-    disabled = values(b"disabled")
-    if not disabled and proposal.get("generated"):
-        raise Rejected("no_change")
-    if len(disabled) != 1 or disabled[0][1] not in (b"true", b"false"):
-        raise Rejected("unsupported_property")
-    number, old = disabled[0]
+    number, old = disabled_property(values)
+    if number is None:
+        raise Rejected("no_change" if proposal.get("generated") else "unsupported_property")
     # The proposal says enabled. Godot stores the opposite.
     new = b"false" if proposal["enabled"] else b"true"
     if new == old:
@@ -236,23 +247,28 @@ def read_locks():
         raise Rejected("invalid_locks") from None
 
 
+def read_scene(scene):
+    """Read a validated game/ scene path without following project links."""
+    try:
+        path = GAME
+        if project.is_link(path):
+            raise Rejected("project_has_links")
+        for part in scene.split("/")[1:]:
+            path = path / part
+            if project.is_link(path):
+                raise Rejected("project_has_links")
+        return path.read_bytes()
+    except OSError:
+        raise Rejected("unreadable_scene") from None
+
+
 def check_inputs(data, suggest=None):
     """Keep the exact configuration and lock bytes for freshness checks."""
     raw = read_checks()
     spec = parse_checks(raw)
     proposal = parse(data, spec["scene"]) if suggest is None else None
     locks = read_locks()
-    try:
-        path = GAME
-        if project.is_link(path):
-            raise Rejected("project_has_links")
-        for part in spec["scene"].split("/")[1:]:
-            path = path / part
-            if project.is_link(path):
-                raise Rejected("project_has_links")
-        source = path.read_bytes()
-    except OSError:
-        raise Rejected("unreadable_scene") from None
+    source = read_scene(spec["scene"])
     if suggest is not None:
         proposal = {**ALLOWED, "scene": spec["scene"], "generated": True,
                     "base_hash": hashlib.sha256(source).hexdigest()}

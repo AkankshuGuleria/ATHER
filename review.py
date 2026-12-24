@@ -74,15 +74,24 @@ def inputs():
             for path in project.files(game)}
 
 
-def review(path=None, suggest=None, *, trust=False):
+def review(path=None, suggest=None, *, trust=False, planner=None):
     evidence = new_evidence()
     try:
         data = None
-        if suggest is None:
+        if planner is not None:
+            if path is not None or suggest is not None:
+                raise proposals.Rejected("conflicting_inputs")
+            from planner import plan
+            evidence["planner"] = planner
+            data, evidence["rationale"] = plan(planner)
+            if data is None:
+                raise proposals.Rejected("planner_abstained")
+        elif suggest is None:
             try:
                 data = Path(path).read_bytes()
             except OSError:
                 raise proposals.Rejected("unreadable_proposal") from None
+        if data is not None:
             evidence["proposal_hash"] = hashlib.sha256(data).hexdigest()
         proposal, source, candidate, locks, spec, raw = proposals.check_inputs(data, suggest)
         if suggest is not None:
@@ -121,7 +130,7 @@ def review(path=None, suggest=None, *, trust=False):
     try:
         evidence["source_unchanged"] = (
             before.get(Path(scene)) == hashlib.sha256(source).digest()
-            and before == inputs() and (suggest is not None or Path(path).read_bytes() == data)
+            and before == inputs() and (path is None or Path(path).read_bytes() == data)
             and proposals.read_locks() == locks and proposals.read_checks() == raw)
     except (OSError, project.ProjectError, proposals.Rejected):
         evidence["source_unchanged"] = False
@@ -136,6 +145,8 @@ def main(argv=None):
     inputs_group.add_argument("proposal", nargs="?", metavar="FILE", help="proposal in JSON")
     inputs_group.add_argument("--suggest", choices=("enable", "layer"),
                               help="derive a single change from the saved scene")
+    inputs_group.add_argument("--planner", choices=("rule", "mock"),
+                              help="try an offline planner for a disabled dock shape")
     parser.add_argument("--report", metavar="PATH",
                         help="also write a new JSON record, without the diff, below local-results")
     parser.add_argument("--trust", action="store_true",
@@ -147,10 +158,10 @@ def main(argv=None):
             verify.report_path(args.report)
         except (OSError, ValueError) as error:
             parser.error(str(error))
-    evidence = review(args.proposal, args.suggest, trust=args.trust)
+    evidence = review(args.proposal, args.suggest, trust=args.trust, planner=args.planner)
     if args.report is not None:
         # Reports leave out project content.
-        verify.save({key: value for key, value in evidence.items() if key != "diff"}, args.report)
+        verify.save({key: value for key, value in evidence.items() if key not in ("diff", "rationale")}, args.report)
     # One ASCII line, so the editor panel can read it on any system.
     print(json.dumps(evidence))
     return 0 if evidence["status"] == "passed" else 1

@@ -79,6 +79,9 @@ jobs:
       - name: Scene index after Godot resave
         if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
         run: python check_index.py
+      - name: Compare offline planners with the manual fixture
+        if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
+        run: python check_planner.py
       - name: Check tracked files for changes
         if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
         run: git diff --exit-code HEAD --
