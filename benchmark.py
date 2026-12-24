@@ -13,7 +13,7 @@ import tempfile
 import engine
 import verify
 
-MODES = {"full": (30000, 60000), "quick": (1000, 2000), "smoke": (100, 300)}
+MODES = {"full": (30000, 60000), "quick": (1000, 4000), "smoke": (100, 300)}
 STAGES = ("baseline", "candidate") * 3
 
 
@@ -68,10 +68,11 @@ def validate(run, mode, stage):
     expected = {"stage": stage, "seed": 709, "viewport": [1920, 1080],
                 "scale": 1.0 if stage == "baseline" else 0.75,
                 "warmup_ms": warm, "sample_ms": duration}
-    if run.get("rendered") is not rendered or any(run.get(k) != v for k, v in expected.items()):
+    if (run.get("rendered") is not rendered or not positive(run.get("scale"))
+            or any(run.get(k) != v for k, v in expected.items())):
         raise ValueError("Run settings do not match the route")
     for field in ("engine", "cpu", "device", "renderer", "driver"):
-        if not isinstance(run.get(field), str) or (rendered and not run[field].strip()):
+        if not isinstance(run.get(field), str) or ((rendered or field != "device") and not run[field].strip()):
             raise ValueError(f"Missing device metadata: {field}")
     if (not positive(run.get("load_us")) or not positive(run.get("peak_static_bytes"))
             or not positive(run.get("warmup_us")) or run["warmup_us"] < warm * 1000):
@@ -89,6 +90,8 @@ def validate(run, mode, stage):
               or not all(type(x) in (float, int) and math.isfinite(x) and x >= 0 for x in series)
               or not any(series)):
             raise ValueError(f"Missing or invalid {field}")
+    if not rendered and run.get("peak_video_bytes") != 0:
+        raise ValueError("Unexpected graphics memory in headless run")
     if rendered and not positive(run.get("peak_video_bytes")):
         raise ValueError("Missing graphics memory data")
 

@@ -57,6 +57,12 @@ class BenchmarkTests(unittest.TestCase):
             self.assertEqual(summary["decision"], mode + "_only")
             self.assertNotIn("within_budget", summary)
 
+    def test_headless_report_cannot_claim_graphics_memory(self):
+        run = sample("smoke", "baseline")
+        run["peak_video_bytes"] = 1234
+        with self.assertRaises(ValueError):
+            benchmark.validate(run, "smoke", "baseline")
+
     def test_partial_or_misordered_pairs_rejected(self):
         for change in ("short", "reversed", "duplicate"):
             data = record("quick")
@@ -73,8 +79,8 @@ class BenchmarkTests(unittest.TestCase):
     def test_bad_measurements_are_rejected(self):
         for key, value in (("peak_static_bytes", 0), ("peak_video_bytes", None),
                            ("rendered", False), ("frame_us", [2000] * 5),
-                           ("render_cpu_ms", []), ("render_gpu_ms", [0] * 100),
-                           ("warmup_us", 999999), ("scale", 0.75), ("seed", 0),
+                           ("render_cpu_ms", []), ("render_gpu_ms", [0] * 200),
+                           ("warmup_us", 999999), ("scale", 0.75), ("scale", True), ("seed", 0),
                            ("device", "other"), ("engine", "different"), ("viewport", [800, 600])):
             with self.subTest(key=key, value=value):
                 data = record("quick")

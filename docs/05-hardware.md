@@ -30,7 +30,7 @@ The default mode starts six fresh Godot processes in baseline/candidate order. E
 
 The rendered workload uses the Mobile renderer and a 1920 x 1080 SubViewport. A small offscreen host window keeps the workload independent of desktop size. The only intervention is 3D render scale, from 1.0 to 0.75 (1440 x 810 before upscaling). V-sync is requested off. Drivers and window managers may still throttle background work. Inspect the viewport CPU and GPU timings alongside wall time before drawing conclusions.
 
-Quick mode renders the same six runs with one second of warm-up and two seconds of sampling per run. Smoke mode uses no display, warms up for 100 ms and samples 300 ms per run. These modes verify the runner and produce no performance verdict. Headless timings measure the engine loop. They cannot measure graphics performance.
+Quick mode renders the same six runs with one second of warm-up and four seconds of sampling per run. Smoke mode uses no display, warms up for 100 ms and samples 300 ms per run. These modes verify the runner and produce no performance verdict. Headless timings measure the engine loop. They cannot measure graphics performance.
 
 ### Reading the report
 
