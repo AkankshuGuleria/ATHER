@@ -34,15 +34,11 @@ def snapshot():
     digests, texts = {}, {}
     for path in sorted(project.files(game)):
         key = "game/" + path.relative_to(game).as_posix()
-        digest = hashlib.sha256()
         if path.suffix in (".tscn", ".tres"):
             texts[key] = path.read_bytes()
-            digest.update(texts[key])
+            digests[key] = hashlib.sha256(texts[key]).hexdigest()
         else:
-            with path.open("rb") as stream:
-                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                    digest.update(chunk)
-        digests[key] = digest.hexdigest()
+            digests[key] = project.digest(path).hex()
     return digests, texts, proposals.read_checks(), proposals.read_locks()
 
 

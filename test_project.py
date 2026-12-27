@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -52,6 +53,12 @@ class CopyTests(ProjectCase):
         self.assertFalse(folders["baseline"].exists())
         self.assertEqual(self.contents(self.game), before)
         self.engine.assert_not_called()
+
+    def test_large_asset_digest_reads_all_blocks(self):
+        data = b"x" * (2 * 1024 * 1024) + b"end"
+        self.write("large.asset", data)
+        with mock.patch.object(Path, "read_bytes", side_effect=AssertionError("unbounded read")):
+            self.assertEqual(project.digest(self.game / "large.asset"), hashlib.sha256(data).digest())
 
     def test_import_runs_once_before_the_scene_is_written(self):
         def convert(folder, *arguments, timeout):

@@ -75,6 +75,13 @@ func _ready():
     print("LOAD FAILED")
     push_error("unrelated game diagnostic")
 """}, WORKS),
+        "staged scene edit": ({"dock.tscn": scripted(scene), "lab.gd": b"""extends Node3D
+func _ready():
+    var file = FileAccess.open("res://dock.tscn", FileAccess.READ_WRITE)
+    file.seek_end()
+    file.store_line("")
+    file.close()
+"""}, ("error", "staged_scene_changed", STOPS)),
         "early exit": ({"dock.tscn": scripted(scene), "lab.gd": b"""extends Node3D
 func _ready():
     print("DOCK 3/3")

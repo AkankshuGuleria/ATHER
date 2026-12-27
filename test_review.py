@@ -126,12 +126,26 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(self.seen, [])
         staged.assert_not_called()
 
+    def test_changed_staged_scene_invalidates_engine_success(self):
+        def rewrite(folder, script, spec):
+            (folder / "dock.tscn").write_bytes(b"changed by project")
+            return "DOCK 3/3", 0
+
+        with mock.patch("engine.review_check", side_effect=rewrite) as run:
+            result = review.review(EXAMPLE)
+        self.assertEqual((result["status"], result["reason"]), ("error", "staged_scene_changed"))
+        self.assertEqual(self.outcomes(result), ["error", "skipped", "skipped", "skipped"])
+        self.assertTrue(result["source_unchanged"])
+        run.assert_called_once()
+
     def test_cleanup_error_overrides_completed_checks(self):
         @contextlib.contextmanager
         def broken_cleanup(game, scene, versions):
-            yield dict.fromkeys(versions, game)
+            with stage(game, scene, versions) as folders:
+                yield folders
             raise OSError("cleanup failed")
 
+        stage = project.staged
         with mock.patch("project.staged", broken_cleanup):
             result = self.go()
         self.assertEqual((result["status"], result["reason"]), ("error", "project_copy_failed"))

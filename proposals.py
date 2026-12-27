@@ -183,6 +183,11 @@ def candidate(source, proposal, locked=()):
     lines = source.splitlines(keepends=True)
     parts = sections(lines)
     nodes = [(node_path(part[1]), part) for part in parts if part[0] == b"node"]
+    # A unique child path is meaningless when its parent is absent or ambiguous.
+    for ancestor in (".", "Dock"):
+        count = sum(path == ancestor for path, _ in nodes)
+        if count != 1:
+            raise Rejected("ambiguous_node" if count else "node_not_found")
     # A lock on a renamed or misspelled node protects nothing, so stop instead.
     if set(locked) - {path for path, _ in nodes}:
         raise Rejected("invalid_locks")

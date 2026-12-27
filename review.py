@@ -43,12 +43,27 @@ def traverse(folder, spec):
     return lanes == ("crossed",) * 3, " ".join(lanes)
 
 
+def scene_matches(scene, expected):
+    try:
+        return project.digest(scene).hex() == expected
+    except OSError:
+        return False
+
+
 def check_all(evidence, folders):
     """Run every check in order. An engine problem leaves the rest skipped."""
     for row in evidence["checks"]:
         run = dock if row["check"] == "dock" else traverse
+        stage = row["stage"]
+        folder = folders[stage]
+        scene = folder / evidence["scene"].removeprefix("game/")
+        expected = evidence["base_hash" if stage == "baseline" else "candidate_hash"]
+
+        if not scene_matches(scene, expected):
+            row["outcome"], evidence["reason"] = "error", "staged_scene_changed"
+            return
         try:
-            passed, row["detail"] = run(folders[row["stage"]], evidence["geometry"])
+            passed, detail = run(folder, evidence["geometry"])
         except subprocess.TimeoutExpired:
             row["outcome"], evidence["reason"] = "timed_out", "engine_timeout"
             return
@@ -61,7 +76,10 @@ def check_all(evidence, folders):
         except RuntimeError:
             row["outcome"], evidence["reason"] = "error", "engine_error"
             return
-        row["outcome"] = "passed" if passed else "failed"
+        if not scene_matches(scene, expected):
+            row["outcome"], evidence["reason"] = "error", "staged_scene_changed"
+            return
+        row.update(outcome="passed" if passed else "failed", detail=detail)
     good = all(row["outcome"] == "passed" for row in evidence["checks"] if row["stage"] == "candidate")
     evidence.update(status="passed" if good else "failed",
                     reason=None if good else "candidate_failed")
@@ -70,7 +88,7 @@ def check_all(evidence, folders):
 def inputs():
     """Compare project bytes by relative name, including additions and deletions."""
     game = verify.GAME
-    return {path.relative_to(game): hashlib.sha256(path.read_bytes()).digest()
+    return {path.relative_to(game): project.digest(path)
             for path in project.files(game)}
 
 

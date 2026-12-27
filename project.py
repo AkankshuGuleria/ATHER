@@ -4,6 +4,7 @@ The copy protects the project's files. It is not a sandbox: the project's own sc
 with the permissions of the current user, so the developer has to trust them first.
 """
 from contextlib import contextmanager
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -30,10 +31,12 @@ def trusted(game):
     try:
         if is_link(TRUST) or TRUST.stat().st_nlink != 1:
             return False
+
         def unique(items):
-            if len(dict(items)) != len(items):
+            fields = dict(items)
+            if len(fields) != len(items):
                 raise ValueError("Duplicate trust field")
-            return dict(items)
+            return fields
 
         record = json.loads(TRUST.read_text(encoding="utf-8"), object_pairs_hook=unique)
         return (isinstance(record, dict) and len(record) == 2 and type(record["schema"]) is int
@@ -71,6 +74,15 @@ def files(game):
             raise ProjectError("project_has_links")
         found += [Path(folder, name) for name in names]
     return found
+
+
+def digest(path):
+    """Hash assets without holding an entire texture or audio file in memory."""
+    value = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            value.update(block)
+    return value.digest()
 
 
 def needs_import(found):

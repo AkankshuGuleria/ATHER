@@ -4,6 +4,14 @@ Base 6931de2 | 24 December 2026 UTC | Windows x86-64 | Godot 4.8 stable 6b1d9928
 
 **Disposition** The graphical dock diagnostic crossed with the repaired copy and fell with the disabled copy. A11 is queued with blank materials. No participants have been tested. A05 remains on hold. No release decision or acceptance criteria were changed.
 
+## Follow-up review on 27 December 2026 UTC
+
+[Windows and Ubuntu CI on bad4128](https://github.com/AkankshuGuleria/ATHER/actions/runs/52163959473) passed 145 tests per OS, native export checks and the two-case rehearsal. The Ubuntu release viewer ran on Xvfb with software OpenGL. Both native windows accepted Space, resized to 480 x 800 and exited via Escape. Repaired and disabled builds recorded 2009 and 2027 process intervals respectively. All three repaired lanes crossed and all three disabled lanes fell. This is automated window and physics evidence. Pixel inspection remains Windows-only.
+
+The follow-up review found a missing parent and a duplicate Dock could both pass manual proposal validation. Both cases now stop. A new integration fixture writes to its own temporary scene during a real physics check. Digest checks on both sides of each engine call now reject that run. Large assets are hashed in 1 MiB blocks. These checks detect persistent scene changes, with the same limits on transient edits as other before-and-after comparisons.
+
+Other fixes include failed imports and cleanup errors overriding any earlier success, atomic trust writes, rejecting malformed or linked trust records, keeping the result grid intact during unchanged scans and rejecting contradictory lane and station evidence. The integrity helper requires both scene references. No backlog state or release gate changed. The original Windows observations below remain dated evidence for the viewer. For the latest regression result use the Actions run for the exact review branch commit.
+
 ## What was on screen
 
 ![Native build resized to 800 by 600 during a crossing](repaired-resize-middle.png)
@@ -63,4 +71,4 @@ Already fixed in the panel are stale evidence on proposal path edits, unclear di
 
 See the [private protocol and proposed gate](../../study/facilitator/PROTOCOL.md). Keep the report and answer key out of participant materials. A11 requires a separate decision to begin real sessions. The preparation cannot demonstrate comprehension or speed gains.
 
-To roll back before committing, preserve any later edits, restore only this checkpoint's hunks in README.md, docs/04-testing.md, docs/07-roadmap.md, export_probe.gd, game/dock_route.gd, game/addons/aether_review/panel.gd and panel_test.gd from 6931de2, then set aside the new preparation scripts, test_preparation.py, study and docs/validation. Generated local-results folders are disposable after evidence retention. No saved scene restoration is needed.
+The work is on the review branch. To roll back the entire branch, return to main with a clean working tree. For the initial local checkpoint only, preserve any later edits, restore only this checkpoint's hunks in README.md, docs/04-testing.md, docs/07-roadmap.md, export_probe.gd, game/dock_route.gd, game/addons/aether_review/panel.gd and panel_test.gd from 6931de2, then set aside the new preparation scripts, test_preparation.py, study and docs/validation. Generated local-results folders are disposable after evidence retention. No saved scene restoration is needed.

@@ -119,6 +119,14 @@ class CandidateTests(Case):
                 self.rejected(reason, proposals.candidate, scene, rebased(scene))
 
 
+    def test_ancestors_must_be_unique(self):
+        for reason, scene in (
+                ("node_not_found", SOURCE.replace(b'name="Dock"', b'name="Boat"')),
+                ("ambiguous_node", SOURCE + b'[node name="Dock" type="StaticBody3D" parent="."]\n'),
+                ("ambiguous_node", SOURCE + b'[node name="Second" type="Node3D"]\n')):
+            with self.subTest(reason=reason, scene=scene[-56:]):
+                self.rejected(reason, proposals.candidate, scene, rebased(scene))
+
     def test_hidden_duplicate_settings(self):
         line = b"disabled = true\n"
         for extra in (b"  disabled = true\n", b"\tdisabled = true\n", b'"disabled" = true\n',
