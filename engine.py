@@ -22,7 +22,7 @@ def run(folder, *arguments, timeout=30, stderr_only=False, rendered=False):
     """
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data:
         display = (["--audio-driver", "Dummy", "--rendering-method", "mobile", "--disable-vsync",
-                    "--resolution", "160x90", "--position", "-10000,-10000"] if rendered else ["--headless"])
+                    "--resolution", "800x450"] if rendered else ["--headless"])
         result = subprocess.run([os.getenv("GODOT", "godot"), *display, "--path", str(folder),
                                  *arguments], capture_output=True, encoding="utf-8",
                                 errors="backslashreplace", timeout=timeout,

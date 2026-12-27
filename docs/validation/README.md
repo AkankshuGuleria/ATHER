@@ -12,6 +12,12 @@ The follow-up review found a missing parent and a duplicate Dock could both pass
 
 Other fixes include failed imports and cleanup errors overriding any earlier success, atomic trust writes, rejecting malformed or linked trust records, keeping the result grid intact during unchanged scans and rejecting contradictory lane and station evidence. The integrity helper requires both scene references. No backlog state or release gate changed. The original Windows observations below remain dated evidence for the viewer. For the latest regression result use the Actions run for the exact review branch commit.
 
+### Benchmark window correction
+
+The A09 workload rendered 1920 x 1080 into an offscreen texture. Its blank 160 x 90 host requested a position outside the desktop, but Windows placed it at (0, 0). The host now displays the same texture at 800 x 450 with a stage title. All six fresh Windows launches in the quick check opened at client origin (560, 285) and retained the original benchmark viewport. [Desktop capture of the fixed preview](benchmark-preview.png).
+
+The original host's six full runs measured median p95 of 47.552 ms baseline and 47.353 ms candidate on the laptop during development activity. Both missed the absolute 33.33 ms target. The preview version measured 34.202 and 34.958 ms in quick mode. Different timing windows, desktop load and presentation cost preclude a speedup claim.
+
 ## What was on screen
 
 ![Native build resized to 800 by 600 during a crossing](repaired-resize-middle.png)

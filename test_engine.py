@@ -32,6 +32,14 @@ class EngineTests(unittest.TestCase):
         self.assertNotEqual(*folders)
         self.assertFalse(any(folder.exists() for folder in folders))
 
+    def test_rendered_preview_uses_normal_window_placement(self):
+        with reply("") as launch:
+            engine.run("game", rendered=True)
+        arguments = launch.call_args.args[0]
+        self.assertNotIn("--headless", arguments)
+        self.assertNotIn("--position", arguments)
+        self.assertEqual(arguments[arguments.index("--resolution") + 1], "800x450")
+
     def test_output_and_code(self):
         with reply("DOCK 0/3\n", 1):
             self.assertEqual(engine.check("game", "check.gd"), ("DOCK 0/3\n", 1))

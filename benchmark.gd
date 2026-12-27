@@ -113,6 +113,16 @@ func route(t):
     else:
         camera.look_at_from_position(Vector3(0,2.2,7-u*10), Vector3(0,0.8,2-u*10))
 
+func show_preview(stage):
+    # Display the existing viewport without creating a second camera or 3D pass.
+    root.title = "AETHER benchmark  /  " + stage.capitalize()
+    var preview = TextureRect.new()
+    preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    preview.texture = view.get_texture()
+    root.add_child(preview)
+    preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
 func run():
     var args = OS.get_cmdline_user_args()
     var rendered = DisplayServer.get_name() != "headless"
@@ -126,6 +136,7 @@ func run():
     root.add_child(view)
     var rid = view.get_viewport_rid()
     if rendered:
+        show_preview(args[1])
         RenderingServer.viewport_set_measure_render_time(rid, true)
     build()
     route(0.0)
