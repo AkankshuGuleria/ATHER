@@ -67,6 +67,12 @@ Both runners exercise the benchmark timing, memory sampling and report path head
 
 Each suite has its own step. A failure leaves the job red while the other checks continue. The last step checks tracked files against the checkout. Project and panel tests use temporary copies. A green run covers the prototype and native export checks. Apply recovery remains a separate release gate.
 
+## Graphical checks and A11 preparation
+
+Follow the [windowed reproduction steps](validation/README.md#reproduce) for the exported dock. Headless evidence is separate. Run `python prepare_study.py --rehearse` from the root with GODOT set. The printed local-results/study-* directory contains participant.zip and facilitator.zip. Keep the facilitator archive private. It includes the participant checksum, scoring key, five ordered sheets, local timer and empty results, events, feedback and summary tables. The participant archive contains [installation instructions](../study/participant/START.md), a task card, questionnaire, integrity checker and two clean demo projects.
+
+The rehearsal checks the untrusted preview and then explicitly trusts the two bundled fixtures in temporary extractions. It leaves both packaged projects untrusted. Check the [protocol](../study/facilitator/PROTOCOL.md) before any separately authorized session. No participant data belongs in version control.
+
 ## Release gate
 
 Require a passing positive case, all deliberate defects detected, a successful offline export smoke test and a restored preimage after interrupted apply. Fail closed on missing evidence, engine errors and timeouts. Never count a skipped test as passing.

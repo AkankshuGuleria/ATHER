@@ -28,15 +28,29 @@ class ProjectError(Exception):
 
 def trusted(game):
     try:
-        record = json.loads(TRUST.read_text(encoding="utf-8"))
-        return record["schema"] == 1 and record["trusted"] == str(game)
-    except (OSError, ValueError, KeyError, TypeError):
+        if is_link(TRUST) or TRUST.stat().st_nlink != 1:
+            return False
+        def unique(items):
+            if len(dict(items)) != len(items):
+                raise ValueError("Duplicate trust field")
+            return dict(items)
+
+        record = json.loads(TRUST.read_text(encoding="utf-8"), object_pairs_hook=unique)
+        return (isinstance(record, dict) and len(record) == 2 and type(record["schema"]) is int
+                and record["schema"] == 1 and record["trusted"] == str(game))
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
         return False
 
 
 def trust(game):
     """Remember this folder. A project that is moved or copied has to be trusted again."""
-    TRUST.write_text(json.dumps({"schema": 1, "trusted": str(game)}) + "\n", encoding="utf-8")
+    if os.path.lexists(TRUST) and (is_link(TRUST) or TRUST.stat().st_nlink != 1):
+        raise OSError("Linked trust record")
+    # Replace the directory entry atomically. Never truncate an existing file in place.
+    with tempfile.TemporaryDirectory(dir=TRUST.parent) as folder:
+        record = Path(folder) / TRUST.name
+        record.write_text(json.dumps({"schema": 1, "trusted": str(game)}) + "\n", encoding="utf-8")
+        os.replace(record, TRUST)
 
 
 def is_link(path):
@@ -48,6 +62,8 @@ def files(game):
     """List the project's files. Refuse links, which could pull in unrelated folders."""
     def stop(error):
         raise error
+    if is_link(game):
+        raise ProjectError("project_has_links")
     found = []
     for folder, folders, names in os.walk(game, onerror=stop):
         folders[:] = [name for name in folders if name not in SKIP]
@@ -86,7 +102,9 @@ def staged(game, scene, versions):
             raise ProjectError("project_copy_failed") from None
         if wanted:
             try:
-                engine.run(first, "--import", timeout=120)
+                _, code = engine.run(first, "--import", timeout=120)
+                if code:
+                    raise ProjectError("import_failed")
             except subprocess.TimeoutExpired:
                 raise ProjectError("import_timeout") from None
             except OSError:

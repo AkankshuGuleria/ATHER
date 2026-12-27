@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A11 observation timer</title>
+<style>
+body{max-width:38rem;margin:8vh auto;padding:1rem;background:#102132;color:#e9f4ff;font:17px/1.5 system-ui}
+button,select{font:inherit;padding:.55rem .85rem;margin:.25rem;border:1px solid #97b6cd;border-radius:.4rem;color:inherit;background:#203c55}
+button:enabled{cursor:pointer}button:disabled{opacity:.5}#start,#finish{background:#ace7d3;color:#112a32}
+output{display:block;font:bold 4rem monospace;margin:1.5rem 0}li{font-variant-numeric:tabular-nums}
+</style>
+<h1>Case timer</h1>
+<label>Session <select id="person"><option>P01<option>P02<option>P03<option>P04<option>P05</select></label>
+<label>Case <select id="scene"><option>Harbor<option>Inlet</select></label>
+<output id="time" aria-live="off">0.0 s</output>
+<button id="start">Start</button><button id="preview">Diff</button><button id="evidence">Evidence</button>
+<button id="decision">Decision</button><button id="eventMark">Event</button><button id="finish">End case</button>
+<p id="state" role="status"></p>
+<ol id="log"></ol>
+<button id="save">Save CSV</button><button id="reset">Reset</button>
+<p>Limit 720 seconds. Note event details and case status on the sheet. Save before reset or close. No automatic storage.</p>
+<script>
+const get = id => document.getElementById(id)
+const marks = ['preview','evidence','decision','eventMark','finish']
+let origin = null, rows = [], ended = false
+function refresh(){
+  const idle = origin === null
+  get('person').disabled = get('scene').disabled = get('start').disabled = !idle
+  get('save').disabled = get('reset').disabled = !ended
+  for(const id of marks) get(id).disabled = idle || ended ||
+    (id !== 'eventMark' && rows.some(row => row[2] === id))
+  get('state').textContent = idle ? 'Ready' : ended ? rows[rows.length-1][2] === 'timeout' ?
+    'Time limit reached' : 'Stopped' : 'Running'
+}
+function record(id,s){
+  const item = document.createElement('li')
+  item.textContent = s + ' s / ' + getLabel(id)
+  get('log').append(item)
+  rows.push([get('person').value,get('scene').value,id,s])
+  ended = id === 'finish' || id === 'timeout'
+  refresh()
+}
+function getLabel(id){return id === 'timeout' ? 'Time limit' : get(id).textContent}
+function tick(id){
+  if(origin === null || ended) return
+  const s = Math.min(720,(performance.now()-origin)/1000)
+  get('time').textContent = s.toFixed(1)+' s'
+  if(s >= 720) record('timeout','720.000')
+  else if(id) record(id,s.toFixed(3))
+}
+get('start').onclick = () => {origin=performance.now();record('start','0.000')}
+for(const id of marks) get(id).onclick = () => tick(id)
+get('reset').onclick = () => {
+  if(!confirm('Clear these marks? Save the CSV first.')) return
+  rows=[];origin=null;ended=false;get('log').replaceChildren();get('time').textContent='0.0 s';refresh()
+}
+get('save').onclick = () => {
+  const csv=['id,case,mark,elapsed_s',...rows.map(row=>row.join(','))].join('\r\n')
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}))
+  link.download=rows[0].slice(0,2).join('-')+'.csv'
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
+refresh()
+setInterval(()=>tick(),100)
+</script></html>

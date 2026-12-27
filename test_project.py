@@ -79,6 +79,17 @@ class CopyTests(ProjectCase):
                 self.write(name, data)
                 self.assertEqual(project.needs_import([self.game / name]), wanted)
 
+    def test_import_nonzero_stops_staging(self):
+        self.write("wood.png")
+        self.engine.return_value = ("", 1)
+        self.fails("import_failed")
+
+    def test_linked_project_root_rejected(self):
+        alias = self.root / "alias"
+        link(self.game, alias)
+        self.game = alias
+        self.fails("project_has_links")
+
     def test_import_problems(self):
         self.write("wood.png")
         for error, reason in ((subprocess.TimeoutExpired("godot", 120), "import_timeout"),
@@ -117,6 +128,21 @@ class TrustTests(ProjectCase):
         self.assertTrue(project.trusted(self.game))
         self.assertFalse(project.trusted(self.root / "game2"))
         self.assertFalse(project.trusted(self.root))
+
+    def test_linked_trust_cannot_read_or_overwrite_another_file(self):
+        project.trust(self.game)
+        original = self.root / "original.json"
+        original.hardlink_to(project.TRUST)
+        saved = original.read_bytes()
+        self.assertFalse(project.trusted(self.game))
+        with self.assertRaises(OSError):
+            project.trust(self.root)
+        self.assertEqual(original.read_bytes(), saved)
+
+    def test_invalid_schema_and_duplicate_trust(self):
+        for schema in ("true", "1.0", '1,"schema":1'):
+            project.TRUST.write_text('{"schema":' + schema + ',"trusted":' + json.dumps(str(self.game)) + '}')
+            self.assertFalse(project.trusted(self.game))
 
     def test_damaged_trust_is_no_trust(self):
         good = {"schema": 1, "trusted": str(self.game)}

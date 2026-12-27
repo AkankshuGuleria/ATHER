@@ -3,6 +3,8 @@
 
 **First win** — prove a repair without changing the developer's scene. No AI account, network service, pip installation or GPU benchmark required. The included scene is deliberately broken. It is a static test fixture, not a playable game.
 
+For the post-A10 checkpoint, see [interactive validation and engineering review](docs/validation/README.md). Build the graphical diagnostic with `python prepare_viewer.py` after caching the native template. Run `python prepare_study.py --rehearse` to build and check the two private study packets. A11 remains queued and A05 stays on hold.
+
 1. Extract the whole archive. Use Python 3.10+ and Godot 4 standard (tested on 4.8 stable). For installation see [Python](https://www.python.org/downloads/) and [Godot](https://godotengine.org/download/). Open a terminal in the folder containing verify.py.
 2. Run the appropriate commands below. GODOT points at the executable, not its folder. Skip setting it if godot is on PATH.
 

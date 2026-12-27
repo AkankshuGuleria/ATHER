@@ -153,6 +153,14 @@ class ExportTests(unittest.TestCase):
         self.assertFalse(record["source_unchanged"])
         self.assertNotEqual(record["status"], "passed")
 
+    def test_export_cleanup_failure_overrides_success(self):
+        def fail_after_trials(record):
+            record["status"] = "passed"
+            raise OSError("cleanup failed")
+
+        with mock.patch("check_export.run", side_effect=fail_after_trials), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(check_export.main([]), 1)
+
     def test_false_positive_negative_control_fails(self):
         record = {"trials": []}
         with self.assertRaises(RuntimeError), contextlib.redirect_stdout(io.StringIO()):

@@ -16,6 +16,7 @@ var seen = {}
 var thread
 var monitor
 var revision = 0
+var displayed_stale = false
 var discarded = false
 
 var mode = OptionButton.new()
@@ -35,6 +36,7 @@ func _ready():
         mode.add_item(label)
     mode.item_selected.connect(select_mode)
     path_edit.text = PROPOSAL
+    path_edit.text_changed.connect(func(_text): discard())
     path_edit.size_flags_horizontal = SIZE_EXPAND_FILL
     path_edit.tooltip_text = "Relative to the AETHER folder, or a full path"
     check_button.pressed.connect(start)
@@ -42,7 +44,7 @@ func _ready():
     trust_button.tooltip_text = "Remembered for this project folder. Delete local-trust.json to undo."
     trust_button.pressed.connect(start.bind(true))
     discard_button.text = "Discard"
-    discard_button.tooltip_text = "Forget this result. The scene is not touched."
+    discard_button.tooltip_text = "Clear this result. A running check still finishes. Project trust is unchanged."
     discard_button.pressed.connect(discard)
     for item in [mode, path_edit, check_button, trust_button, discard_button]:
         bar.add_child(item)
@@ -95,7 +97,7 @@ func scanned(current, version):
     if monitor:
         monitor.wait_to_finish()
         monitor = null
-        if version == revision and not evidence.is_empty():
+        if version == revision and not evidence.is_empty() and is_stale(current) != displayed_stale:
             refresh(current)
 
 func _exit_tree():
@@ -177,6 +179,25 @@ static func read_evidence(code, text):
         return {}
     if not data.get("status") in ["passed", "failed", "rejected", "error"]:
         return {}
+    if data.status == "passed" or data.get("reason") == "untrusted_project":
+        if not data.get("node") is String or not data.get("diff") is String or data.diff.is_empty():
+            return {}
+    if data.get("diff") != null and not data.diff is String:
+        return {}
+    if data.get("node") != null:
+        for field in ["node", "scene", "base_hash", "candidate_hash"]:
+            if not data.get(field) is String or data[field].is_empty():
+                return {}
+        for field in ["base_hash", "candidate_hash"]:
+            if data[field].length() != 64 or not data[field].is_valid_hex_number(false):
+                return {}
+        if data.base_hash == data.candidate_hash:
+            return {}
+        if data.get("op") == "add_player_layer":
+            if data.node != "Dock":
+                return {}
+        elif data.get("op") != "set_collision_enabled" or data.node != "Dock/Collision" or not data.get("enabled") is bool:
+            return {}
     var checks = data.get("checks")
     if not checks is Array or checks.size() != ROWS.size():
         return {}
@@ -184,8 +205,30 @@ static func read_evidence(code, text):
         var row = checks[i]
         if not row is Dictionary or [row.get("check"), row.get("stage")] != ROWS[i]:
             return {}
+        if not row.has("detail") or (row.detail != null and not row.detail is String):
+            return {}
         if not row.get("outcome") in OUTCOMES:
             return {}
+        if row.outcome in ["passed", "failed"]:
+            if not row.detail is String:
+                return {}
+            if row.check == "walk":
+                var lanes = row.detail.split(" ")
+                if lanes.size() != 3 or (row.outcome == "passed") != (lanes.count("crossed") == 3):
+                    return {}
+                for lane in lanes:
+                    if not lane in ["crossed", "fell", "missed", "late"]:
+                        return {}
+            elif not row.detail in ["0 of 3 stations", "1 of 3 stations", "2 of 3 stations", "3 of 3 stations"]:
+                return {}
+            elif (row.outcome == "passed") != (row.detail == "3 of 3 stations"):
+                return {}
+        elif row.detail != null:
+            return {}
+        if data.status == "rejected" and row.outcome != "skipped":
+            return {}
+    if data.get("reason") == "untrusted_project" and data.status != "rejected":
+        return {}
     var proven = (data.get("reason") == null
             and checks[0].outcome in ["passed", "failed"] and checks[1].outcome in ["passed", "failed"]
             and checks[2].outcome == "passed" and checks[3].outcome == "passed"
@@ -245,6 +288,7 @@ func needs_trust():
 
 func refresh(current = null):
     var stale = is_stale(current)
+    displayed_stale = stale
     check_button.text = "Recheck" if evidence or problem else "Check"
     check_button.disabled = thread != null
     mode.disabled = thread != null
@@ -253,7 +297,7 @@ func refresh(current = null):
     discard_button.disabled = evidence.is_empty() and problem == "" and (thread == null or discarded)
     headline.text = headline_text(stale)
     colour(stale)
-    facts.text = facts_text()
+    facts.text = facts_text(stale)
     facts.visible = facts.text != ""
     var change = evidence.diff if evidence.get("diff") else ""
     if diff.text != change:
@@ -312,7 +356,7 @@ func colour(stale):
 
 func headline_text(stale):
     if thread:
-        return "Discarded. Waiting for the running check to stop." if discarded else "CHECKING on temporary copies..."
+        return "Result discarded. The check is still running on copies." if discarded else "CHECKING on temporary copies..."
     if problem:
         return "ERROR: " + problem
     if evidence.is_empty():
@@ -328,13 +372,13 @@ func headline_text(stale):
         "failed":
             return "FAILED: %s." % reason
         "rejected" when needs_trust():
-            return ("TRUST NEEDED: a check runs this project's own scripts on a copy. They can do anything "
-                    + "your user account can. Nothing has run yet.")
+            return ("TRUST NEEDED: scripts run with your permissions on a copy. Trust is remembered for this "
+                    + "folder. It does not approve the repair. No checks have run.")
         "rejected":
             return "REJECTED: %s. No checks were run." % reason
     return ("TIMED OUT: Godot did not finish." if reason == "engine timeout" else "ERROR: %s." % reason)
 
-func facts_text():
+func facts_text(stale = false):
     if evidence.is_empty() or not evidence.get("node"):
         return ""
     var action = "Add layer 1" if evidence.get("op") == "add_player_layer" else (
@@ -345,6 +389,8 @@ func facts_text():
     var spec = evidence.get("geometry")
     if spec is Dictionary and spec.has_all(["width", "length", "deck_top"]):
         summary += "  |  Deck %s x %s m, top %s m" % [spec.width, spec.length, spec.deck_top]
+    if not stale and evidence.get("source_unchanged") == true:
+        summary += "  |  Saved inputs unchanged"
     return summary
 
 func outcome_text(row, stale):

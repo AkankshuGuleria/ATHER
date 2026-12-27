@@ -126,6 +126,16 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(self.seen, [])
         staged.assert_not_called()
 
+    def test_cleanup_error_overrides_completed_checks(self):
+        @contextlib.contextmanager
+        def broken_cleanup(game, scene, versions):
+            yield dict.fromkeys(versions, game)
+            raise OSError("cleanup failed")
+
+        with mock.patch("project.staged", broken_cleanup):
+            result = self.go()
+        self.assertEqual((result["status"], result["reason"]), ("error", "project_copy_failed"))
+
     def test_copy_problems_are_errors(self):
         for reason in ("project_has_links", "import_timeout"):
             with self.subTest(reason=reason), \

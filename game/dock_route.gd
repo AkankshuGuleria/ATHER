@@ -16,7 +16,7 @@ const HEIGHT = 1.8
 # The fixture has no player scene. Replace with the real player's mask when it does.
 const PLAYER_MASK = 1
 
-func cross(lab):
+func cross(lab, on_spawn = Callable()):
     var tree = lab.get_tree()
     var dock = lab.get_node("Dock")
     var water = lab.get_node("Water").global_position.y
@@ -24,6 +24,9 @@ func cross(lab):
     checkpoints = [half_length - 1.0, 0.0, 1.0 - half_length]
     for x in [0.5 - half_width, 0.0, half_width - 0.5]:
         players.append({"body": spawn(tree.root, x), "next": 0, "outcome": ""})
+    if on_spawn.is_valid():
+        for player in players:
+            on_spawn.call(player.body)
     await tree.physics_frame
     var step = 1.0 / Engine.physics_ticks_per_second
     for tick in int((SETTLE_SECONDS + LIMIT_SECONDS) / step):

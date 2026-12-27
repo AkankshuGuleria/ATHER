@@ -43,7 +43,17 @@ func sample(status, reason, outcomes):
     for i in 4:
         checks.append({"check": panel.ROWS[i][0], "stage": panel.ROWS[i][1],
                 "outcome": outcomes[i], "detail": null})
+    for row in checks:
+        if row.outcome in ["passed", "failed"]:
+            var passed = row.outcome == "passed"
+            if row.check == "dock":
+                row.detail = "3 of 3 stations" if passed else "0 of 3 stations"
+            else:
+                row.detail = "crossed crossed crossed" if passed else "fell fell fell"
     return {"schema": 1, "task": "review", "status": status, "reason": reason,
+            "scene": "game/dock.tscn", "node": "Dock/Collision", "enabled": true,
+            "base_hash": "a".repeat(64), "candidate_hash": "b".repeat(64),
+            "op": "set_collision_enabled", "diff": "-disabled = true\n+disabled = false",
             "source_unchanged": true, "checks": checks}
 
 func run():
@@ -76,6 +86,24 @@ func run():
     expect("pass with failure reason", panel.read_evidence(0, JSON.stringify(
             sample("passed", "engine_error", ["failed", "failed", "passed", "passed"]))).is_empty())
 
+    var damaged = good.duplicate(true)
+    damaged.erase("base_hash")
+    expect("missing target hashes rejected", panel.read_evidence(0, JSON.stringify(damaged)).is_empty())
+    damaged = good.duplicate(true)
+    damaged.checks[3].detail = 4
+    expect("non-text lane detail rejected", panel.read_evidence(0, JSON.stringify(damaged)).is_empty())
+
+    for value in [null, "late late late", "crossed crossed", "crossed crossed invalid"]:
+        damaged = good.duplicate(true)
+        damaged.checks[3].detail = value
+        expect("contradictory walk detail", panel.read_evidence(0, JSON.stringify(damaged)).is_empty())
+    damaged = good.duplicate(true)
+    damaged.checks[0].detail = "3 of 3 stations"
+    expect("contradictory station detail", panel.read_evidence(0, JSON.stringify(damaged)).is_empty())
+    damaged = good.duplicate(true)
+    damaged.erase("node")
+    expect("missing target", panel.read_evidence(0, JSON.stringify(damaged)).is_empty())
+
     # Explicit labels for results that did not finish.
     panel.seen = panel.fingerprint()
     panel.evidence = sample("error", "engine_timeout", ["failed", "timed_out", "skipped", "skipped"])
@@ -94,6 +122,7 @@ func run():
             and panel.mode.get_item_text(1) == "Enable shape"
             and panel.mode.get_item_text(2) == "Add player layer")
     expect("trust asked first", panel.headline.text.begins_with("TRUST NEEDED"))
+    expect("trust scope explicit", "does not approve" in panel.headline.text)
     expect("change shown before trusting", "-disabled = true\n+disabled = false" in panel.diff.text)
     expect("nothing ran untrusted", shown(panel.results, Label).count("skipped") == 4)
     expect("trust offered", offered() == ["Recheck", "Trust project and check", "Discard"])
@@ -119,6 +148,7 @@ func run():
     panel.start()
     await settle()
     expect("real pass", panel.headline.text.begins_with("PASSED"))
+    expect("preservation visible", "Saved inputs unchanged" in panel.facts.text)
     expect("target shown", "Dock/Collision in game/dock.tscn" in panel.facts.text)
     expect("diff shown", "-disabled = true\n+disabled = false" in panel.diff.text)
     var cells = shown(panel.results, Label)
@@ -136,6 +166,12 @@ func run():
     expect("counts", "0 of 2" in cells and "2 of 2" in cells)
     expect("recheck offered", panel.check_button.text == "Recheck")
     expect("scene untouched", FileAccess.get_file_as_string(scene) == original)
+
+    var first_cell = panel.results.get_child(0)
+    panel.poll_inputs()
+    while panel.monitor:
+        await process_frame
+    expect("unchanged scan keeps result widgets", panel.results.get_child(0) == first_cell)
 
     var nested = panel.folder().path_join("game/addons/aether_review/plugin.gd")
     var script = FileAccess.get_file_as_string(nested)
@@ -163,6 +199,7 @@ func run():
     write(scene, original + "\n")
     panel.refresh()
     expect("stale scene", panel.headline.text.begins_with("STALE"))
+    expect("stale suppresses unchanged claim", "Saved inputs unchanged" not in panel.facts.text)
     expect("stale label", "stale (was passed)" in shown(panel.results, Label))
     expect("no stale count", not "2 of 2" in shown(panel.results, Label))
     write(scene, original)
@@ -237,6 +274,8 @@ func run():
     expect("wrong repair fails", panel.headline.text == "FAILED: candidate failed.")
     expect("wrong repair not written", FileAccess.get_file_as_string(scene) == healthy)
     write(scene, original)
+    panel.path_edit.text_changed.emit("new.json")
+    expect("path edit clears old evidence", panel.evidence.is_empty() and panel.diff.text == "")
 
     panel.discard()
     expect("discarded", panel.headline.text.begins_with("No result") and panel.diff.text == "")

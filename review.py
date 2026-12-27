@@ -122,10 +122,10 @@ def review(path=None, suggest=None, *, trust=False, planner=None):
                             {"baseline": source, "candidate": candidate}) as folders:
             check_all(evidence, folders)
     except project.ProjectError as reason:
-        evidence["reason"] = str(reason)
+        evidence.update(status="error", reason=str(reason))
         return evidence
     except OSError:
-        evidence["reason"] = "project_copy_failed"
+        evidence.update(status="error", reason="project_copy_failed")
         return evidence
     try:
         evidence["source_unchanged"] = (

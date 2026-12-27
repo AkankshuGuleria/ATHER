@@ -136,7 +136,7 @@ def main(argv=None):
     try:
         run(record)
     except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired) as error:
-        record["reason"] = type(error).__name__
+        record.update(status="error", reason=type(error).__name__)
         if any(row["outcome"] == "failed" for row in record["trials"]):
             record["status"] = "failed"
         print(f"FAIL | {error}", file=sys.stderr)

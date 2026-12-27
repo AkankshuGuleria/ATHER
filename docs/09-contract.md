@@ -49,11 +49,11 @@ Show task, revision and target above the single-property diff. Display separate 
 
 review.py supplies the evidence as one JSON line. It runs the dock check and the player walk on the saved scene (baseline) and on the change (candidate). Each check is passed, failed, timed_out, error or skipped. Only a candidate that passes both, with the scene unchanged, is passed and exits zero.
 
-Status and reason. passed: null. failed: candidate_failed, source_changed. rejected: an A02 reason code or untrusted_project, with every check skipped. error: engine_unavailable, engine_timeout, engine_error, scene_not_loaded, project_has_links, project_copy_failed, import_timeout, runner_error. With --report the same record is saved below local-results without the diff.
+Status and reason. passed: null. failed: candidate_failed, source_changed. rejected: an A02 reason code or untrusted_project, with every check skipped. error: engine_unavailable, engine_timeout, engine_error, scene_not_loaded, project_has_links, project_copy_failed, import_timeout, import_failed, runner_error. With --report the same record is saved below local-results without the diff.
 
 Each stage gets its own copy of the game folder without .godot and .git. Links are refused because they could pull in other folders. Godot's import step runs on the first copy when a file may need it, such as an image or a named class. The tested scene is written after that step.
 
-Trust lives in local-trust.json, which Git ignores. It names one game folder. Moving or copying the project needs new trust. A damaged file counts as no trust. The panel shows a diff before asking for trust and checks the preview inputs again when Trust is pressed. Rejected proposals do not record trust. A failed trust write returns trust_write_failed.
+Trust lives in local-trust.json, which Git ignores. It names one game folder. Moving or copying the project needs new trust. A damaged, duplicate-key or linked record grants no trust. Trust writes replace the record atomically and refuse linked destinations. The panel shows a diff before asking for trust and checks the preview inputs again when Trust is pressed. Rejected proposals do not record trust. A failed trust write returns trust_write_failed.
 
     {"schema":1,"trusted":"C:\\Games\\Lab\\game"}
 

@@ -1,0 +1,430 @@
+{
+  "repaired": {
+    "kind": "repaired",
+    "captures": [],
+    "children": [],
+    "connections": [],
+    "events": [
+      [
+        "space",
+        2.397
+      ],
+      [
+        "space",
+        13.102
+      ],
+      [
+        "esc",
+        23.962
+      ]
+    ],
+    "trials": [
+      {
+        "editor": false,
+        "end_positions": [
+          "(-1.5, 0.199365, -4.549997)",
+          "(0.0, 0.200792, -4.549999)",
+          "(1.5, 0.199588, -4.55)"
+        ],
+        "lanes": [
+          "crossed",
+          "crossed",
+          "crossed"
+        ],
+        "size": [
+          1152,
+          648
+        ],
+        "frames": 1496,
+        "median": 6.942,
+        "p95": 7.489,
+        "worst": 18.101,
+        "span": 10.372148,
+        "over33": 0
+      },
+      {
+        "editor": false,
+        "end_positions": [
+          "(-1.5, 0.199365, -4.549997)",
+          "(0.0, 0.200792, -4.549999)",
+          "(1.5, 0.199588, -4.55)"
+        ],
+        "lanes": [
+          "crossed",
+          "crossed",
+          "crossed"
+        ],
+        "size": [
+          1152,
+          648
+        ],
+        "frames": 1513,
+        "median": 6.938,
+        "p95": 7.541,
+        "worst": 17.597,
+        "span": 10.506401,
+        "over33": 0
+      }
+    ],
+    "ready_s": 1.541,
+    "code": 0,
+    "exit_s": 24.149,
+    "errors": []
+  },
+  "extra-repaired": {
+    "kind": "repaired",
+    "captures": [
+      [
+        "ready",
+        2.706,
+        [
+          1152,
+          648
+        ]
+      ]
+    ],
+    "children": [],
+    "connections": [],
+    "events": [
+      [
+        "space",
+        2.713
+      ],
+      [
+        "esc",
+        13.581
+      ]
+    ],
+    "trials": [
+      {
+        "editor": false,
+        "end_positions": [
+          "(-1.5, 0.199365, -4.549997)",
+          "(0.0, 0.200792, -4.549999)",
+          "(1.5, 0.199588, -4.55)"
+        ],
+        "lanes": [
+          "crossed",
+          "crossed",
+          "crossed"
+        ],
+        "size": [
+          1152,
+          648
+        ],
+        "frames": 1514,
+        "median": 6.9435,
+        "p95": 7.507,
+        "worst": 14.417,
+        "span": 10.505481,
+        "over33": 0
+      }
+    ],
+    "ready_s": 1.789,
+    "code": 0,
+    "exit_s": 13.811,
+    "errors": []
+  },
+  "editor": {
+    "kind": "editor",
+    "captures": [
+      [
+        "ready",
+        2.609,
+        [
+          1152,
+          648
+        ]
+      ]
+    ],
+    "children": [],
+    "connections": [],
+    "events": [
+      [
+        "space",
+        2.619
+      ],
+      [
+        "space",
+        13.411
+      ],
+      [
+        "esc",
+        24.195
+      ]
+    ],
+    "trials": [
+      {
+        "editor": true,
+        "end_positions": [
+          "(-1.5, 0.199365, -4.549997)",
+          "(0.0, 0.200792, -4.549999)",
+          "(1.5, 0.199588, -4.55)"
+        ],
+        "lanes": [
+          "crossed",
+          "crossed",
+          "crossed"
+        ],
+        "size": [
+          1152,
+          648
+        ],
+        "frames": 1509,
+        "median": 6.94,
+        "p95": 7.604,
+        "worst": 15.811,
+        "span": 10.477695,
+        "over33": 0
+      },
+      {
+        "editor": true,
+        "end_positions": [
+          "(-1.5, 0.199365, -4.549997)",
+          "(0.0, 0.200792, -4.549999)",
+          "(1.5, 0.199588, -4.55)"
+        ],
+        "lanes": [
+          "crossed",
+          "crossed",
+          "crossed"
+        ],
+        "size": [
+          1152,
+          648
+        ],
+        "frames": 1511,
+        "median": 6.945,
+        "p95": 7.555,
+        "worst": 12.225,
+        "span": 10.482862,
+        "over33": 0
+      }
+    ],
+    "ready_s": 1.709,
+    "code": 0,
+    "exit_s": 24.431,
+    "errors": []
+  },
+  "extra-editor": {
+    "kind": "editor",
+    "captures": [],
+    "children": [],
+    "connections": [],
+    "events": [
+      [
+        "space",
+        2.399
+      ],
+      [
+        "esc",
+        13.253
+      ]
+    ],
+    "trials": [
+      {
+        "editor": true,
+        "end_positions": [
+          "(-1.5, 0.199365, -4.549997)",
+          "(0.0, 0.200792, -4.549999)",
+          "(1.5, 0.199588, -4.55)"
+        ],
+        "lanes": [
+          "crossed",
+          "crossed",
+          "crossed"
+        ],
+        "size": [
+          1152,
+          648
+        ],
+        "frames": 1496,
+        "median": 6.9375,
+        "p95": 7.592,
+        "worst": 15.086,
+        "span": 10.361911,
+        "over33": 0
+      }
+    ],
+    "ready_s": 1.543,
+    "code": 0,
+    "exit_s": 13.497,
+    "errors": []
+  },
+  "disabled": {
+    "kind": "disabled",
+    "captures": [],
+    "children": [],
+    "connections": [],
+    "events": [
+      [
+        "space",
+        4.788
+      ],
+      [
+        "esc",
+        15.62
+      ]
+    ],
+    "trials": [
+      {
+        "editor": false,
+        "end_positions": [
+          "(-1.5, -0.729, 4.5)",
+          "(0.0, -0.729, 4.5)",
+          "(1.5, -0.729, 4.5)"
+        ],
+        "lanes": [
+          "fell",
+          "fell",
+          "fell"
+        ],
+        "size": [
+          1152,
+          648
+        ],
+        "frames": 1496,
+        "median": 6.948,
+        "p95": 7.533,
+        "worst": 14.613,
+        "span": 10.364054,
+        "over33": 0
+      }
+    ],
+    "ready_s": 3.93,
+    "code": 0,
+    "exit_s": 15.856,
+    "errors": []
+  },
+  "extra-disabled": {
+    "kind": "disabled",
+    "captures": [],
+    "children": [],
+    "connections": [],
+    "events": [
+      [
+        "space",
+        3.936
+      ],
+      [
+        "esc",
+        14.781
+      ]
+    ],
+    "trials": [
+      {
+        "editor": false,
+        "end_positions": [
+          "(-1.5, -0.729, 4.5)",
+          "(0.0, -0.729, 4.5)",
+          "(1.5, -0.729, 4.5)"
+        ],
+        "lanes": [
+          "fell",
+          "fell",
+          "fell"
+        ],
+        "size": [
+          1152,
+          648
+        ],
+        "frames": 1497,
+        "median": 6.945,
+        "p95": 7.556,
+        "worst": 17.571,
+        "span": 10.369743,
+        "over33": 0
+      }
+    ],
+    "ready_s": 3.079,
+    "code": 0,
+    "exit_s": 14.961,
+    "errors": []
+  },
+  "repaired-resize": {
+    "kind": "repaired",
+    "captures": [
+      [
+        "ready",
+        2.857,
+        [
+          1152,
+          648
+        ]
+      ],
+      [
+        "start",
+        3.695,
+        [
+          1152,
+          648
+        ]
+      ],
+      [
+        "middle",
+        4.55,
+        [
+          800,
+          600
+        ]
+      ],
+      [
+        "portrait",
+        5.324,
+        [
+          480,
+          800
+        ]
+      ],
+      [
+        "wide",
+        6.409,
+        [
+          1440,
+          810
+        ]
+      ]
+    ],
+    "children": [],
+    "connections": [],
+    "events": [
+      [
+        "space",
+        2.864
+      ],
+      [
+        "esc",
+        13.621
+      ]
+    ],
+    "trials": [
+      {
+        "editor": false,
+        "end_positions": [
+          "(-1.5, 0.199365, -4.549997)",
+          "(0.0, 0.200792, -4.549999)",
+          "(1.5, 0.199588, -4.55)"
+        ],
+        "lanes": [
+          "crossed",
+          "crossed",
+          "crossed"
+        ],
+        "size": [
+          1440,
+          810
+        ],
+        "frames": 1502,
+        "median": 6.944,
+        "p95": 7.771,
+        "worst": 19.857,
+        "span": 10.464432,
+        "over33": 0
+      }
+    ],
+    "ready_s": 1.945,
+    "code": 0,
+    "exit_s": 13.882,
+    "errors": []
+  }
+}
