@@ -97,8 +97,65 @@ def instruction(items, selected, mode, task):
     return body + "\nTask: " + task + "\nReturn one JSON object only. No code or explanation."
 
 
+def imported_edits(items, meshes):
+    if not isinstance(items, list) or len(items) != len(meshes):
+        raise ValueError("Draft does not match this scene.")
+    for obj, source in zip(items, meshes):
+        if (not isinstance(obj, dict) or set(obj) != {"id", "position", "scale", "yaw", "color"}
+                or obj["id"] != source["node"]):
+            raise ValueError("Unexpected node or property.")
+        if not isinstance(obj["position"], list) or len(obj["position"]) != 3:
+            raise ValueError("Expected three position values.")
+        for value in obj["position"]:
+            number(value, -100, 100)
+        number(obj["scale"], 0.1, 5)
+        number(obj["yaw"], -360, 360)
+        if not re.fullmatch("#[0-9a-fA-F]{6}", obj["color"]):
+            raise ValueError("Expected a six-digit hex color.")
+    return items
+
+
+def edit_import(data):
+    from scene_preview import inspect_scene
+    source = inspect_scene(data["path"])
+    key = source["fingerprint"]
+    if key != data["fingerprint"]:
+        raise ValueError("Source changed. Reopen the scene.")
+    items = imported_edits(data["edits"], source["meshes"])
+    if data["action"] == "import_save":
+        name = "import-" + uuid.uuid4().hex[:12] + ".json"
+        record = {"fingerprint": key, "edits": items}
+        if len((json.dumps(record, indent=2) + "\n").encode()) > 65536:
+            raise ValueError("Draft exceeds 64 KiB.")
+        verify.save(record, verify.RESULTS / name)
+        return {"saved": name}
+    if data["action"] == "import_load":
+        record = decode(data["reply"])
+        if set(record) != {"fingerprint", "edits"} or record["fingerprint"] != key:
+            raise ValueError("Draft belongs to a different source revision.")
+        return {"edits": imported_edits(record["edits"], source["meshes"])}
+    index = data["index"]
+    obj = items[index]
+    if not data["task"].strip() or len(data["task"]) > 800:
+        raise ValueError("Enter a short change request.")
+    prompt = ("Edit one " + source["meshes"][index]["shape"] + " object " + json.dumps(obj) +
+              ". Return only a JSON object with the exact id and changed fields. "
+              "Allowed: color (#RRGGBB), position ([x,y,z]), scale (0.1 to 5), yaw (degrees). "
+              "Task: " + data["task"])
+    raw, usage = code_lab.infer(prompt)
+    patch = decode(raw)
+    if patch.get("id") != obj["id"] or len(patch) < 2:
+        raise ValueError("Reply must edit the selected node.")
+    items[index] = {**obj, **patch}
+    if items[index] == obj:
+        raise ValueError("The model did not change the selected mesh.")
+    return {"edits": imported_edits(items, source["meshes"]), "usage": usage}
+
+
 def handle(data):
     op = data["action"]
+    if op in ("import_save", "import_load", "import_ask"):
+        return edit_import(data)
     if op == "inspect":
         from scene_preview import inspect_scene
         return {"preview": inspect_scene(data["reply"]), "path": data["reply"]}
@@ -139,7 +196,7 @@ def main():
         result = handle(json.loads(sys.stdin.buffer.readline(512 * 1024)))
     except ValueError as exc:
         result = {"error": str(exc)[:180]}
-    except (KeyError, TypeError, OSError, RecursionError, subprocess.SubprocessError):
+    except (KeyError, IndexError, TypeError, OSError, RecursionError, subprocess.SubprocessError):
         result = {"error": "Invalid response or unavailable local model. Draft unchanged."}
     result["ms"] = round((time.monotonic() - start) * 1000)
     print(json.dumps(result, ensure_ascii=True))

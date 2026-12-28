@@ -2,9 +2,11 @@
 
 The developer works in ATHER. Godot renders the draft and runs tests. Agent_Orch connects local inference today and is the intended home for project context, task routing and model comparison. ATHER owns the scene and decides whether a reply can change it. A model never supplies executable instructions to the visual editor.
 
-## Read-only scene preview (V02 in progress)
+## Editable imports (V02)
 
-Open scene routes a user-selected .tscn file through the Python worker to scene_preview.py. It reuses the existing text scene parser and reconstructs supported mesh data without executing scripts or loading external dependencies. scene_preview.gd displays that data in a separate viewport. The file digest identifies the snapshot. Node paths and subresource IDs identify the selection within it. The preview checks for changes periodically and before clipboard export. A changed file requires a fresh open. This stage has no source write path.
+Open scene passes the selected .tscn through studio_agent.py to scene_preview.py. The parser reads bounded text, composes world transforms and resolves supported solid material files beneath the project root. The editor constructs fresh mesh and material instances. It never loads the source scene into the engine.
+
+The snapshot keeps node paths, mesh IDs, material IDs and dependency hashes. A separate array stores absolute world positions, relative yaw and uniform scale, and color per instance. Editing one shared material user leaves the other instances intact. Scene and material changes invalidate clipboard export, saves, loads and model replies. The worker validates the current file fingerprint and node order for each operation. Saved drafts contain only the fingerprint and per-node values. The original .tscn and .tres files are never write targets.
 
 ## Live editing path (V01)
 

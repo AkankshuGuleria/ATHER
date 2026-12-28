@@ -152,7 +152,7 @@ func _ready():
     picker.access = FileDialog.ACCESS_FILESYSTEM
     picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE
     add_child(preview)
-    picker.filters = PackedStringArray(["*.json,*.tscn ; Draft or Godot preview","*.json ; ATHER visual draft","*.tscn ; Read-only preview"])
+    picker.filters = PackedStringArray(["*.json,*.tscn ; Draft or Godot preview","*.json ; ATHER visual draft","*.tscn ; Editable import"])
     picker.file_selected.connect(open_file)
     add_child(picker)
     repaint()
@@ -305,6 +305,8 @@ func send(action, reply = ""):
         return
     var data = {"objects":objects,"selected":selected,"mode":MODES[mode.selected],
                 "task":task.text,"action":action,"reply":reply}
+    if action.begins_with("import_"):
+        data.merge(preview.payload(),true)
     note.text = "Generating locally..." if action == "ask" else "Checking draft..."
     var root = ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
     var python = OS.get_environment("AETHER_PYTHON")
@@ -334,6 +336,10 @@ func receive(reply,request_version,request_mode,action):
         return
     worker.wait_to_finish()
     worker = null
+    if action.begins_with("import_"):
+        preview.finish(reply)
+        note.text = "Source project unchanged."
+        return
     var parser = JSON.new()
     if parser.parse(reply) != OK or not parser.data is Dictionary:
         note.text = "No worker response. Check the Python launcher."
@@ -343,7 +349,7 @@ func receive(reply,request_version,request_mode,action):
         note.text = data.error
     elif data.has("preview"):
         preview.show_scene(data.path,data.preview)
-        note.text = "Read-only preview. Your live draft is unchanged."
+        note.text = "Editing a separate import. Your live draft is unchanged."
     elif data.has("saved"):
         note.text = "Exported snapshot to local-results/" + data.saved
     elif request_version != version or request_mode != MODES[mode.selected] or world.grab != null:

@@ -1,4 +1,4 @@
-# ATHER Studio | V01 working preview
+# ATHER Studio | V02 editable imports
 
 ## Start the visual editor
 
@@ -34,15 +34,18 @@ An edit reply looks like `{"id":"Beacon","color":"#2060ff","revision":"<exact re
 
 Use 1 to 48 unique IDs, each starting with an ASCII letter followed by up to 31 letters, digits, underscores or hyphens. Choose box, sphere, cylinder, cone, tree, lighthouse, boat, rock, island or pier. Keep coordinates within -20 to 20, scale within 0.1 to 5 and yaw within -360 to 360 degrees. Use six-digit hex colors.
 
-## V02 preview of a saved scene
+## V02 editable Godot imports
 
-In Live scene choose **Open scene** and select a trusted Godot text scene such as `game/dock.tscn`. A separate read-only window shows the deck and water. Pick a mesh or use the list to focus on it. Right-drag to orbit and scroll to zoom. Hover over clipped details for the full text.
+1. Choose **Open scene** and select a trusted .tscn such as game/dock.tscn. A separate draft opens. Select by clicking a mesh or using the list. Use Focus to center it, right-drag to orbit and scroll to zoom.
+2. Drag on the ground plane or edit world X, Y and Z. Scale and yaw are relative to the imported transform. Click the color strip to recolor one instance. Undo and Redo operate inside this draft.
+3. Try "Change the color to blue #2060ff." with **Ask offline**. Only the selected node can change. **Copy reference** copies the selection, revision and current edit for an external agent. Check the clipboard before sharing.
+4. **Save draft** writes a new import-*.json under local-results. Reopen the original scene and use **Load draft** inside its window to restore edits. Closing discards unsaved changes. If the scene or material changes, reopen the scene. Older drafts are rejected when the fingerprint differs.
 
-**Copy reference** copies the filename, file revision, node path, mesh and material IDs and preview geometry to the clipboard. Review before sharing. If the source changes or disappears, reopen it to refresh the reference. Closing the window returns to the unchanged live draft.
+![Actual Windows import after Agent_Orch recolored the deck](validation/studio-v02-edit.png)
 
-![Read-only dock preview on Windows](validation/studio-v02.png)
+Supported scenes use up to 48 embedded BoxMesh, horizontal PlaneMesh, QuadMesh, SphereMesh, CapsuleMesh or CylinderMesh instances. Position and nested Transform3D are supported. Use opaque StandardMaterial3D colors, roughness and metallic values embedded or in simple project-local res:// .tres files. Each file is limited to 64 KiB. Use Godot's serialized Transform3D for rotation and scale.
 
-The first importer accepts small scenes up to 64 KiB with up to 48 embedded BoxMesh or horizontal PlaneMesh objects, simple translations and solid StandardMaterial3D colors. Planes use a thin box for picking. Lighting and the camera come from Studio. This view omits physics and scripts. External resources, other shapes, arbitrary transforms and editing imported assets remain pending.
+This is a static mesh draft with independent instance edits. Planes and quads use thin boxes, tessellation uses Studio defaults and lighting comes from Studio. Editing a parent mesh does not move its children. Scripts, connections, physics simulation, textures, arbitrary models and instanced subscenes are outside the supported set. Save never modifies the original scene.
 
 ## Code lab
 

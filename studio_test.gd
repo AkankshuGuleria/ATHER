@@ -86,6 +86,25 @@ func run():
     if preview.visible:
         check(preview.world.objects.size() == 2,"reconstructed meshes")
         check(preview.snapshot.meshes[0].node == "Dock/Surface","node identity")
+        var other = preview.edits[1].duplicate(true)
+        preview.fields[0].value = 2
+        preview.fields[3].value = 1.5
+        preview.fields[4].value = 30
+        preview.update("#11aaff",5)
+        check(preview.world.objects["0"].position.x == 2,"import position")
+        check(preview.edits[1] == other,"unaffected material and transform")
+        preview.travel(false)
+        check(preview.edits[0].color != "#11aaff","undo import")
+        preview.travel(true)
+        check(preview.edits[0].color == "#11aaff","redo import")
+        preview.request("import_save")
+        await wait_idle()
+        check("Saved under" in preview.status.text,"save import " + preview.status.text)
+        var saved = preview.status.text.get_slice("\n",1)
+        preview.fields[0].value = -5
+        preview.load_draft(source.get_base_dir().get_base_dir().path_join("local-results").path_join(saved))
+        await wait_idle()
+        check(preview.edits[0].position[0] == 2 and preview.edits[0].yaw == 30,"reopen saved edits " + preview.status.text)
         preview.select(1)
         check("Sea" in preview.details.text,"material identity")
         check(preview.size.y <= root.size.y,"preview fits window")

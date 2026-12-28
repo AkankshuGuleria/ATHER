@@ -10,7 +10,7 @@ The [A09 performance follow-up](05-hardware.md#windows-laptop-checkpoint-28-dece
 
 ## Studio checkpoint
 
-[V01 passed Windows and Ubuntu CI](https://github.com/AkankshuGuleria/ATHER/actions/runs/52335579986) at e1bdebf, including the low-angle drag regression. CI exercises Studio without inference. See the [Studio guide](10-studio.md) for the local model check and the V02 read-only scene preview. Editing imports, broader resource support and persistent project identity are still pending.
+[V01 passed Windows and Ubuntu CI](https://github.com/AkankshuGuleria/ATHER/actions/runs/52335579986) at e1bdebf, including the low-angle drag regression. CI exercises Studio without inference. See the [Studio guide](10-studio.md) for the local model check and the V02 editable import workflow. V02 supports six mesh families and solid materials, including project-local .tres references. Full project loading, textured models and cross-project identity remain outside this milestone.
 
 ## Active direction
 

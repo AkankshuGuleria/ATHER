@@ -2,6 +2,9 @@ import hashlib
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+
+import studio_agent
 
 import scene_preview
 import verify
@@ -41,6 +44,52 @@ class ScenePreviewTests(unittest.TestCase):
         self.assertEqual(deck["position"], [4, 2, 3])
         self.assertEqual(water["position"], [4, 1.3, 3])
         self.assertEqual(deck["material"], water["material"])
+
+    def test_external_material_revision_and_node_scope(self):
+        (self.path.parent / "project.godot").touch()
+        material = self.path.parent / "solid.tres"
+        text = '[gd_resource type="StandardMaterial3D" format=3]\n[resource]\nmetallic = 0.5\n'
+        material.write_text(text)
+        ext = '[ext_resource type="Material" path="res://solid.tres" id="solid"]'
+        scene = self.dock.replace('[gd_scene format=3]', '[gd_scene format=3]\n'+ext)
+        scene = scene.replace('SubResource("Wood")', 'ExtResource("solid")')
+        first = self.inspect(scene)
+        self.assertEqual(first["meshes"][0]["metallic"], 0.5)
+        self.assertEqual(first["meshes"][0]["material"], "res://solid.tres")
+        material.write_text(text.replace("0.5", "0.8"))
+        self.assertNotEqual(first["fingerprint"], self.inspect(scene)["fingerprint"])
+        with self.assertRaisesRegex(ValueError, "Source changed"):
+            studio_agent.handle(dict(action="import_save", path=self.path, fingerprint=first["fingerprint"]))
+        with self.assertRaises(ValueError):
+            self.inspect(scene.replace("res://solid", "res://../solid"))
+
+    def test_mesh_variants_and_parent_basis(self):
+        for shape in ("SphereMesh", "CapsuleMesh", "CylinderMesh", "QuadMesh"):
+            scene = self.dock.replace("BoxMesh", shape).replace("size = Vector3(4, 0.4, 10)", "", 1)
+            scene = scene.replace('name="Lab" type="Node3D"]',
+                'name="Lab" type="Node3D"]\ntransform = Transform3D(0,-1,0,1,0,0,0,0,1,4,2,3)')
+            deck, water = self.inspect(scene)["meshes"]
+            self.assertEqual(deck["shape"], shape)
+            self.assertEqual(water["position"], [4.7,2,3])
+            self.assertEqual(deck["basis"][:3], [0,-1,0])
+        with self.assertRaises(ValueError):
+            self.inspect(scene.replace("0,-1,0", "0,0,0"))
+
+    def test_agent_changes_one_instance_only(self):
+        source = self.inspect(self.dock.replace('SubResource("Sea")', 'SubResource("Wood")'))
+        edits = [dict(id=m["node"], position=m["position"], color="#112233", scale=1, yaw=0)
+                 for m in source["meshes"]]
+        request = dict(action="import_ask", path=self.path, fingerprint=source["fingerprint"],
+                       edits=edits, index=0, task="Make it red")
+        for reply in ['{"id":"Water","scale":1.2}', '{"id":"Dock/Surface","script":"bad"}',
+                      '{"id":"Dock/Surface","position":[0,101,0]}']:
+            with patch("code_lab.infer", return_value=(reply, {})), self.assertRaises(ValueError):
+                studio_agent.handle(dict(request, edits=edits.copy()))
+        with patch("code_lab.infer", return_value=('{"id":"Dock/Surface","color":"#ff0000"}', {})):
+            result = studio_agent.handle(dict(request, edits=edits.copy()))
+        self.assertEqual(result["edits"][0]["color"], "#ff0000")
+        self.assertEqual(result["edits"][1], edits[1])
+        self.assertEqual(scene_preview.inspect_scene(self.path), source)
 
     def test_refuse_ambiguous_or_unsupported_data(self):
         for data in [self.dock.replace('id="Sea"', 'id="Wood"'),
