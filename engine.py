@@ -32,17 +32,38 @@ def run(folder, *arguments, timeout=30, stderr_only=False, rendered=False):
     return result.stdout + result.stderr, result.returncode
 
 
-def review_check(folder, script, spec):
-    """Only the check's private result file supplies evidence, never console output."""
+def private_result(folder, script, spec, limit):
+    """Run a script that answers through its own file. Return that file, stderr and exit code."""
     with tempfile.TemporaryDirectory() as tmp:
         result = Path(tmp) / "result"
         args = ["--aether-result", result.as_posix(), spec["scene"].removeprefix("game/"),
                 str(spec["width"]), str(spec["length"]), str(spec["deck_top"])]
         errors, code = run(folder, *check_args(script), "--", *args, stderr_only=True)
         try:
-            message = result.read_bytes().decode("ascii")
-        except (OSError, UnicodeError) as error:
+            with result.open("rb") as stream:
+                data = stream.read(limit + 1)
+        except OSError as error:
             raise RuntimeError("Missing or unreadable result") from error
+    if len(data) > limit:
+        raise RuntimeError("Oversized result")
+    return data, errors, code
+
+
+def record(folder, spec):
+    """Return an unchecked recording for viewing. It is never evidence."""
+    data, _, code = private_result(folder, "playtest.gd", spec, 1024 * 1024)
+    if code:
+        raise RuntimeError("Recording failed")
+    return data
+
+
+def review_check(folder, script, spec):
+    """Only the check's private result file supplies evidence, never console output."""
+    data, errors, code = private_result(folder, script, spec, 4096)
+    try:
+        message = data.decode("ascii")
+    except UnicodeError as error:
+        raise RuntimeError("Missing or unreadable result") from error
     if message == "LOAD FAILED" and code == 2:
         raise LoadFailed(message)
     # Godot 4.8 identifies explicit push_error calls on the following line.

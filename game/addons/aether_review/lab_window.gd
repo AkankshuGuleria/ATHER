@@ -27,18 +27,20 @@ func _initialize():
     bar.add_child(title)
     var studio = preload("studio.gd").new()
     var code = preload("code_panel.gd").new()
+    var playtest = preload("playtest_panel.gd").new()
+    var tabs = {"Live scene":studio,"Playtest":playtest,"Code lab":code}
     var group = ButtonGroup.new()
-    for caption in ["Live scene","Code lab"]:
+    for caption in tabs:
         var b = Button.new()
         b.text = caption
         b.toggle_mode = true
         b.button_group = group
         b.button_pressed = caption == "Live scene"
         b.pressed.connect(func():
-            studio.visible = caption == "Live scene"
-            code.visible = not studio.visible)
+            for key in tabs:
+                tabs[key].visible = key == caption)
         bar.add_child(b)
-    for panel in [studio,code]:
-        panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-        column.add_child(panel)
-    code.visible = false
+    for caption in tabs:
+        tabs[caption].size_flags_vertical = Control.SIZE_EXPAND_FILL
+        column.add_child(tabs[caption])
+        tabs[caption].visible = caption == "Live scene"

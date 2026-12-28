@@ -10,6 +10,8 @@ const ROWS = [["dock", "baseline"], ["walk", "baseline"], ["dock", "candidate"],
 const OUTCOMES = ["passed", "failed", "timed_out", "error", "skipped"]
 const NAMES = {"dock": "Dock check", "walk": "Player walk"}
 
+# playtest_panel.gd runs a command that adds a recording to the same evidence.
+var command = "review.py"
 var evidence = {}
 var problem = ""
 var seen = {}
@@ -161,7 +163,7 @@ func run(proposal, trust, preview):
         finish.call_deferred(-2, "", preview, initial)
         return
     var python = OS.get_environment("AETHER_PYTHON")
-    var arguments = ["-B", folder().path_join("review.py")]
+    var arguments = ["-B", folder().path_join(command)]
     if trust:
         arguments.append("--trust")
     if proposal in ["enable", "layer"]:
@@ -192,7 +194,7 @@ func finish(code, text, initial, current):
         evidence = read_evidence(code, text)
         if evidence.is_empty():
             problem = ("Python did not start. Set AETHER_PYTHON to its full path and restart Godot."
-                    if code in [-1, 126, 127] else "review.py returned no usable evidence (exit code %d)." % code)
+                    if code in [-1, 126, 127] else "%s returned no usable evidence (exit code %d)." % [command, code])
     refresh(current)
 
 # Returns an empty dictionary unless the evidence is complete and agrees with itself.
@@ -375,10 +377,14 @@ func colour(stale):
         tone = "success_color"
     if stale or evidence.get("status") == "rejected":
         tone = "warning_color"
-    if tone and has_theme_color(tone, "Editor"):
-        headline.add_theme_color_override("font_color", get_theme_color(tone, "Editor"))
+    var paint = paint_for(tone)
+    if paint != null:
+        headline.add_theme_color_override("font_color", paint)
     else:
         headline.remove_theme_color_override("font_color")
+
+func paint_for(tone):
+    return get_theme_color(tone, "Editor") if tone and has_theme_color(tone, "Editor") else null
 
 func headline_text(stale):
     if thread:

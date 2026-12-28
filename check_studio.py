@@ -1,4 +1,4 @@
-"""Exercise both studio panels in disposable projects without models or a GPU."""
+"""Exercise the studio panels in disposable projects without models or a GPU."""
 from pathlib import Path
 import shutil
 import tempfile
@@ -10,7 +10,8 @@ import verify
 
 
 def run():
-    for name, marker in (("studio_test.gd", "STUDIO TEST 0"), ("code_panel_test.gd", "CODE PANEL OK")):
+    for name, marker in (("studio_test.gd", "STUDIO TEST 0"), ("code_panel_test.gd", "CODE PANEL OK"),
+                         ("playtest_test.gd", "PLAYTEST TEST 0")):
         with tempfile.TemporaryDirectory() as tmp:
             game = check_panel.copy(Path(tmp) / "studio")
             shutil.copyfile(verify.ROOT / name, game / name)

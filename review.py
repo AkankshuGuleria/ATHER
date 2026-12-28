@@ -92,7 +92,8 @@ def inputs():
             for path in project.files(game)}
 
 
-def review(path=None, suggest=None, *, trust=False, planner=None):
+def review(path=None, suggest=None, *, trust=False, planner=None, observe=None):
+    """Return the evidence. An observer may add to it, but only after every check has finished."""
     evidence = new_evidence()
     try:
         data = None
@@ -139,6 +140,11 @@ def review(path=None, suggest=None, *, trust=False, planner=None):
         with project.staged(verify.GAME, scene,
                             {"baseline": source, "candidate": candidate}) as folders:
             check_all(evidence, folders)
+            if observe is not None and evidence["status"] in ("passed", "failed"):
+                verdict = evidence["status"], evidence["reason"], json.dumps(evidence["checks"])
+                observe(evidence, folders)
+                if verdict != (evidence["status"], evidence["reason"], json.dumps(evidence["checks"])):
+                    raise RuntimeError("An observer changed the verdict")
     except project.ProjectError as reason:
         evidence.update(status="error", reason=str(reason))
         return evidence

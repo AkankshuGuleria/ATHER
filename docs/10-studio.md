@@ -47,6 +47,19 @@ Supported scenes use up to 48 embedded BoxMesh, horizontal PlaneMesh, QuadMesh, 
 
 This is a static mesh draft with independent instance edits. Planes and quads use thin boxes, tessellation uses Studio defaults and lighting comes from Studio. Editing a parent mesh does not move its children. Scripts, connections, physics simulation, textures, arbitrary models and instanced subscenes are outside the supported set. Save never modifies the original scene.
 
+## Playtest
+
+1. Open the **Playtest** tab. Choose **Enable shape**, **Add player layer** or a proposal file. Press **Run both versions**.
+2. The first run shows the exact change and asks you to trust the project, as the review panel does. Trust is shared with that panel.
+3. Watch the saved scene and the changed one side by side. Use Play, Pause and the slider. Right-drag or scroll on either picture moves both cameras. Green marks active collision and red marks disabled collision.
+4. Click an object or use the list to compare its running values. Objects that differ are marked as changed, and the first of them is selected.
+
+**The checks decide, not the picture.** The dock check and player walk run first, exactly as in review.py. Then a separate run on the same copies records the same route. The recording cannot change the verdict. If the two disagree, the caption says so. Results turn stale when a project file changes.
+
+The game never runs inside Studio. This is a replay of a finished run on the configured dock scene, so you cannot steer a character. Objects are drawn from their recorded shapes and plain colors. Textures and scripted animation are not shown, and unusual meshes appear as boxes. A recording covers up to 200 objects. The project's scripts share the recording process, so they could distort it. Colors and positions come from the start of the run, apart from the three players.
+
+From a terminal, `python playtest.py --suggest enable` prints the same evidence and recording as JSON.
+
 ## Code lab
 
 Load a trusted game-relative script or use the scratch example. Paste a draft or ask the configured local model. Review the differences and confirm the exact code before running. The scratch example uses a SceneTree script. Main scene and Dock walk exercise the fixture on temporary copies. Read the headless output separately from the visual draft.

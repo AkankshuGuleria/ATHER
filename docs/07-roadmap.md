@@ -16,6 +16,8 @@ The [A09 performance follow-up](05-hardware.md#windows-laptop-checkpoint-28-dece
 
 V03 adds [project-aware handoffs and repeatable multi-agent comparisons](11-agents.md). The reference, local model, self-review and trusted adapter paths share one edit validator. The comparison measures fixed edits only. Cloud access remains unconfigured.
 
+V04 adds a [Playtest tab](10-studio.md#playtest) that records the same route on the saved scene and on a proposed change, then replays both beside the independent checks. It covers the configured dock scene. Steering a character and playing arbitrary scenes remain open.
+
 ## Active direction
 
 Keep each milestone independently testable. The following proposed demonstrations complement the reviewed backlog. They do not relax any earlier gate.
