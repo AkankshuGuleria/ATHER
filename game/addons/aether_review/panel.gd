@@ -17,6 +17,9 @@ var thread
 var monitor
 var revision = 0
 var displayed_stale = false
+# Used only by the background scan. A result itself always rests on full hashes.
+var known = {}
+var scans = 0
 var discarded = false
 
 var mode = OptionButton.new()
@@ -91,7 +94,30 @@ func poll_inputs():
         refresh({})
 
 func scan(proposal, version):
-    scanned.call_deferred(snapshot(proposal), version)
+    # Rereading a large project every second would keep the disk busy. Unchanged times and
+    # sizes are enough between full scans, which still catch edits that hide both.
+    scans += 1
+    if scans % 30 == 0:
+        known.clear()
+    scanned.call_deferred(snapshot(proposal, known), version)
+
+static func digest(path, cache):
+    if cache == null:
+        return FileAccess.get_sha256(path)
+    var file = FileAccess.open(path, FileAccess.READ)
+    if not file:
+        return ""
+    var stamp = [FileAccess.get_modified_time(path), file.get_length()]
+    file.close()
+    if cache.has(path) and cache[path][0] == stamp:
+        return cache[path][1]
+    var value = FileAccess.get_sha256(path)
+    # Times have whole seconds, so a file that was just written may still change unseen.
+    if Time.get_unix_time_from_system() - stamp[0] > 3:
+        cache[path] = [stamp, value]
+    else:
+        cache.erase(path)
+    return value
 
 func scanned(current, version):
     if monitor:
@@ -244,7 +270,7 @@ func absolute(path):
     return folder().path_join(path) if path.is_relative_path() else path
 
 # Everything that decides a result. Any change makes the evidence stale.
-func project_files(path, found):
+func project_files(path, found, cache = null):
     var directory = DirAccess.open(path)
     if not directory:
         return false
@@ -252,13 +278,13 @@ func project_files(path, found):
     for name in directory.get_directories():
         if name in [".godot", ".git"]:
             continue
-        if directory.is_link(name) or not project_files(path.path_join(name), found):
+        if directory.is_link(name) or not project_files(path.path_join(name), found, cache):
             return false
     for name in directory.get_files():
         if directory.is_link(name):
             return false
         var file = path.path_join(name)
-        found[file] = FileAccess.get_sha256(file)
+        found[file] = digest(file, cache)
         if found[file] == "":
             return false
     return true
@@ -266,9 +292,9 @@ func project_files(path, found):
 func fingerprint():
     return snapshot(selection())
 
-func snapshot(proposal):
+func snapshot(proposal, cache = null):
     var found = {"proposal_path": proposal}
-    if not project_files(ProjectSettings.globalize_path("res://"), found):
+    if not project_files(ProjectSettings.globalize_path("res://"), found, cache):
         return {}
     var files = [folder().path_join("locks.json"), folder().path_join("checks.json")]
     if not proposal in ["enable", "layer"]:

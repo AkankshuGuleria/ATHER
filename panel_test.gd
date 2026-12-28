@@ -195,6 +195,22 @@ func run():
     DirAccess.remove_absolute(config)
     expect("restored default checks", not panel.is_stale())
 
+    # The background scan skips unchanged files, but never misses a changed one.
+    var cache = {}
+    var full = panel.snapshot(example)
+    expect("cached scan agrees", panel.snapshot(example, cache) == full)
+    var old = panel.folder().path_join("game/old.txt")
+    write(old, "aaaa")
+    panel.snapshot(example, cache)
+    expect("fresh file is not cached", not cache.has(old))
+    write(old, "bbbb")
+    expect("same size in the same second", panel.snapshot(example, cache) == panel.snapshot(example))
+    cache[old] = [[FileAccess.get_modified_time(old), 4], "known"]
+    expect("unchanged file is skipped", panel.snapshot(example, cache)[old] == "known")
+    write(old, "longer")
+    expect("changed file is read again", panel.snapshot(example, cache) == panel.snapshot(example))
+    DirAccess.remove_absolute(old)
+
     # Any change to the scene, the locks or the proposal makes it stale.
     write(scene, original + "\n")
     panel.refresh()

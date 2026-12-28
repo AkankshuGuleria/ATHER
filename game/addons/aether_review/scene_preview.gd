@@ -23,6 +23,8 @@ var pending = -1
 var undo_button
 var redo_button
 var actions = []
+var last_edit = ""
+var last_edit_ms = 0
 
 func bar(parent):
     var row = HBoxContainer.new()
@@ -134,6 +136,7 @@ func show_scene(path, data):
     task.clear()
     history.clear()
     future.clear()
+    last_edit = ""
     edits.clear()
     list.clear()
     world.render([], "")
@@ -201,12 +204,19 @@ func sync():
     undo_button.disabled = history.is_empty()
     redo_button.disabled = future.is_empty()
 
-func remember():
+# As in studio.gd, a stream of small edits to one field is a single undo step.
+func remember(edit = ""):
+    stamp += 1
+    var now = Time.get_ticks_msec()
+    var same = edit != "" and edit == last_edit and now - last_edit_ms < 700
+    last_edit = edit
+    last_edit_ms = now
+    if same:
+        return
     history.append([edits.duplicate(true),list.selected])
     if history.size() > 60:
         history.pop_front()
     future.clear()
-    stamp += 1
 
 func travel(forward):
     var stack = future if forward else history
@@ -215,13 +225,14 @@ func travel(forward):
     var other = history if forward else future
     other.append([edits.duplicate(true),list.selected])
     var state = stack.pop_back()
+    last_edit = ""
     edits = state[0]
     for i in edits.size():
         render(i)
-    select(state[1])
+    select(state[1],state[1] != list.selected)
 
 func update(value, index):
-    remember()
+    remember("%d/%d" % [list.selected,index])
     var obj = edits[list.selected]
     if index < 3:
         obj.position[index] = value

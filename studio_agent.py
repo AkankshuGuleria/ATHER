@@ -12,6 +12,9 @@ import code_lab
 import proposals
 import verify
 
+# The validator's codes are stable for tools. People get a sentence.
+MESSAGES = {"invalid_json": "The text is not one valid JSON object.",
+            "duplicate_key": "The JSON repeats a field name."}
 KINDS = ("box", "sphere", "cylinder", "cone", "tree", "lighthouse", "boat", "rock", "island", "pier")
 FIELDS = {"id", "kind", "position", "color", "scale", "yaw"}
 
@@ -209,6 +212,9 @@ def main():
     start = time.monotonic()
     try:
         result = handle(json.loads(sys.stdin.buffer.readline(512 * 1024)))
+    except proposals.Rejected as exc:
+        code = str(exc)
+        result = {"error": MESSAGES.get(code, "This file is not supported: " + code.replace("_", " ") + ".")}
     except ValueError as exc:
         result = {"error": str(exc)[:180]}
     except (KeyError, IndexError, TypeError, OSError, RecursionError, subprocess.SubprocessError):

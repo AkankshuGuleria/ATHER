@@ -22,6 +22,9 @@ var version = 0
 var start_pos = []
 var drag_version = -1
 var updating = false
+var last_edit = ""
+var last_edit_ms = 0
+var drag_saved = false
 var add_menu = MenuButton.new()
 const KINDS = ["box","sphere","cylinder","cone","tree","lighthouse","boat","rock","island","pier"]
 
@@ -109,7 +112,9 @@ func _ready():
             var i = fields.size()
             field.min_value = [-20,-20,-20,0.1,-360][i]
             field.max_value = [20,20,20,5,360][i]
-            field.step = 1 if i == 4 else 0.05
+            # Show the stored value. The arrows still move in useful steps.
+            field.step = 0.01
+            field.custom_arrow_step = 1 if i == 4 else 0.05
             field.value_changed.connect(update_field.bind(i))
             fields.append(field)
             col.add_child(field)
@@ -164,7 +169,15 @@ func current() -> Dictionary:
             return item
     return {}
 
-func remember():
+# Dragging in the color picker or holding an arrow sends many small edits to one field.
+# Those share an undo step, so they cannot push older work out of the history.
+func remember(edit = ""):
+    var now = Time.get_ticks_msec()
+    var same = edit != "" and edit == last_edit and now - last_edit_ms < 700
+    last_edit = edit
+    last_edit_ms = now
+    if same:
+        return
     history.append([objects.duplicate(true),selected])
     if history.size() > 60:
         history.pop_front()
@@ -177,10 +190,14 @@ func travel(forward):
     var other = history if forward else future
     other.append([objects.duplicate(true),selected])
     var state = stack.pop_back()
+    var before = world.objects.keys()
+    last_edit = ""
     objects = state[0]
     selected = state[1]
     repaint()
-    world.frame(objects)
+    # Keep the developer's view unless objects appeared or disappeared.
+    if world.objects.keys() != before:
+        world.frame(objects)
     note.text = "Redone." if forward else "Undone."
 
 func repaint():
@@ -215,6 +232,7 @@ func select(id):
     sync()
     start_pos = current().position.duplicate()
     drag_version = version
+    drag_saved = false
 
 func drag(delta, finished):
     if version != drag_version:
@@ -224,20 +242,25 @@ func drag(delta, finished):
     if delta.length_squared() < 0.0001:
         next = start_pos
     if next != current().position:
-        if current().position == start_pos:
+        if not drag_saved:
             remember()
+            drag_saved = true
         current().position = next
         world.move_item(current())
         sync()
     if finished:
         if current().position != start_pos:
             version += 1
+        elif drag_saved:
+            # Dropped where it started, so there is nothing to undo.
+            history.pop_back()
+            sync()
         drag_version = -1
 
 func update_field(value, index):
     if updating:
         return
-    remember()
+    remember("%s/%d" % [selected,index])
     var item = current()
     if index < 3:
         item.position[index] = value
