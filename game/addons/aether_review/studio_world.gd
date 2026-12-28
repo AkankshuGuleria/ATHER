@@ -214,7 +214,13 @@ func pick(point):
     return hit_id
 
 func plane_point(point):
-    return Plane(Vector3.UP,0).intersects_ray(camera.project_ray_origin(point),camera.project_ray_normal(point))
+    # Orthographic drag needs the line even when the near plane starts below ground.
+    # Orbit pitch is clamped above zero, so the direction always crosses Y = 0.
+    var origin = camera.project_ray_origin(point)
+    var direction = camera.project_ray_normal(point)
+    var ground = origin - direction * (origin.y / direction.y)
+    ground.y = 0.0
+    return ground
 
 func _gui_input(event):
     if event is InputEventMouseButton:

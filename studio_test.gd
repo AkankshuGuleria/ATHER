@@ -37,6 +37,12 @@ func run():
     var world = studio.world
     var point = world.camera.unproject_position(Vector3(-0.45,2,0.05))
     check(world.pick(point) == "Beacon","mesh pick")
+    world.pitch = 0.12
+    world.distance = 80
+    world.place_camera()
+    var low = world.plane_point(Vector2(world.size.x / 2,world.size.y - 1))
+    check(low is Vector3 and is_zero_approx(low.y),"low camera drag projection")
+    world.frame(studio.objects)
     studio.select("West")
     var click = world.global_position + point
     mouse(click,true)
