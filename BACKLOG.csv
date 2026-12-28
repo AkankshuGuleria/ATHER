@@ -22,4 +22,4 @@ V03,M4,Tools,Verified project context and agent handoffs,V02 + A07,Reject stale 
 V04,M5,QA,Playtest and verification inside the studio,V02 + A10,Compare a running trusted prototype with its baseline and review test evidence,Reviewed
 V05,M5,Product,Review publishing and recovery gates,V03 + V04 + A05 + A11,Demonstrate explicitly approved persistence and verified offline export,Blocked
 V06,M4,Studio,Custom objects from parts,V01 + V03,Ask for an object that is not a ready-made shape then adjust or undo any part,Reviewed
-V07,M4,Studio,Save objects as new Godot scenes,V06,A saved object opens in a separate Godot project with working collision and no existing file changes,Built and awaiting review
+V07,M4,Studio,Save objects as new Godot scenes,V06,A saved object opens in a separate Godot project with working collision and no existing file changes,Reviewed
