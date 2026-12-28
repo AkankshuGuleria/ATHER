@@ -1,0 +1,75 @@
+extends SceneTree
+
+var studio
+var failures = 0
+
+func _initialize():
+    run.call_deferred()
+
+func check(condition, label):
+    if not condition:
+        failures += 1
+        print("FAILED ", label)
+
+func mouse(point, down):
+    var event = InputEventMouseButton.new()
+    event.position = point
+    event.global_position = point
+    event.button_index = MOUSE_BUTTON_LEFT
+    event.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+    event.pressed = down
+    root.push_input(event, true)
+
+func wait_idle():
+    for i in 500:
+        if not studio.worker:
+            return
+        await create_timer(0.02).timeout
+    check(false, "worker timeout")
+
+func run():
+    root.size = Vector2i(1120,670)
+    studio = load("res://addons/aether_review/studio.gd").new()
+    root.add_child(studio)
+    studio.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    await process_frame
+    await process_frame
+    var world = studio.world
+    var point = world.camera.unproject_position(Vector3(-0.45,2,0.05))
+    check(world.pick(point) == "Beacon","mesh pick")
+    studio.select("West")
+    var click = world.global_position + point
+    mouse(click,true)
+    await process_frame
+    check(studio.selected == "Beacon","viewport click")
+    mouse(click+Vector2(55,0),false)
+    await process_frame
+    check(studio.current().position[0] != -0.45,"move by pointer")
+    studio.travel(false)
+    check(is_equal_approx(studio.current().position[0],-0.45),"undo drag")
+    studio.fields[3].value = 1.3
+    check(is_equal_approx(world.objects.Beacon.scale.x,1.3),"inspector")
+    studio.travel(false)
+    studio.travel(true)
+    check(is_equal_approx(studio.current().scale,1.3),"redo")
+    studio.add_asset(0)
+    check(studio.current().kind=="box","manual creation")
+    studio.duplicate_asset()
+    check(studio.selected=="Box_2","unique duplicate")
+    studio.remove_asset()
+    check(not world.objects.has("Box_2"),"remove")
+    studio.send("open",'{"objects":[{"id":"oak","kind":"tree","position":[1,0,1],"color":"#008800"}]}')
+    await wait_idle()
+    check(studio.selected=="oak" and world.objects.has("oak"),"validated import " + studio.note.text)
+    studio.send("open",'{"objects":[]}')
+    await wait_idle()
+    check(studio.selected=="oak","invalid import preserves draft")
+    studio.send("open",'{"objects":[{"id":"boat","kind":"boat","position":[1,0,1],"color":"#aa3333"}]}')
+    studio.fields[3].value = 2
+    await wait_idle()
+    check(studio.selected=="oak" and studio.current().scale==2,"late worker dropped")
+    studio.send("export")
+    await wait_idle()
+    check("Exported snapshot" in studio.note.text,"draft export " + studio.note.text)
+    print("STUDIO TEST ", failures)
+    quit(1 if failures else 0)

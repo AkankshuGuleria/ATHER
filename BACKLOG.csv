@@ -16,3 +16,8 @@ A08,M2,AI,Optional planner adapter,A07,Offline fixture and mock planner share va
 A09,M2,Performance,Benchmark representative scene,A06,Three repeated paired runs include frame and memory data,Reviewed
 A10,M3,QA,Export smoke test,A08 + A09,Clean offline build loads and completes route,Reviewed
 A11,M3,Product,Observe five developers,A10,Record completion time and incorrect approvals,Queued
+V01,M4,Studio,Live visual draft and Agent_Orch loop,A08 + A10,Select and edit a 3D asset by hand or model and undo without touching source,In progress
+V02,M4,Studio,Bring existing Godot assets into a draft,V01,Inspect a trusted scene and retain stable resource identities,Planned
+V03,M4,Tools,Verified project context and agent handoffs,V02 + A07,Reject stale replies and compare agent quality and token usage on fixed tasks,Planned
+V04,M5,QA,Playtest and verification inside the studio,V02 + A10,Compare a running trusted prototype with its baseline and review test evidence,Planned
+V05,M5,Product,Review publishing and recovery gates,V03 + V04 + A05 + A11,Demonstrate explicitly approved persistence and verified offline export,Blocked

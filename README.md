@@ -1,6 +1,8 @@
 # AETHER • Start here
 23 December 2026 | Working name | Prototype 0.0.1
 
+**Open ATHER Studio** with `python open_code.py` after setting GODOT as shown below. Start in Live scene to pick and edit objects, ask a local Agent_Orch model, or exchange scene JSON with another agent. Code lab compares trusted script drafts on temporary copies. See [studio setup](docs/10-studio.md), [architecture](docs/02-architecture.md) and [roadmap](docs/07-roadmap.md).
+
 **First win** — prove a repair without changing the developer's scene. No AI account, network service, pip installation or GPU benchmark required. The included scene is deliberately broken. It is a static test fixture, not a playable game.
 
 For the post-A10 checkpoint, see [interactive validation and engineering review](docs/validation/README.md). Build the graphical diagnostic with `python prepare_viewer.py` after caching the native template. Run `python prepare_study.py --rehearse` to build and check the two private study packets. A11 remains queued and A05 stays on hold.

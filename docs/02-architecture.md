@@ -1,19 +1,51 @@
-# One controlled change
+# ATHER Studio architecture
 
-Keep the editor, automated planner and physics test independent enough to disagree.
+The developer works in ATHER. Godot renders the draft and runs tests. Agent_Orch connects local inference today and is the intended home for project context, task routing and model comparison. ATHER owns the scene and decides whether a reply can change it. A model never supplies executable instructions to the visual editor.
 
-## Read and propose
+## Live editing path (V01)
 
-The editor adapter reads the selected body and its child shapes. Assign a project-relative scene path, node path, property and source digest. Resolve dependencies from the scene on each first read. Cache only after repeated scans become expensive.
+    Developer selection + task
+                |
+    ATHER Studio (Godot) ----------> copy request for another agent
+                |                              |
+    studio_agent.py -> Agent_Orch local-ask    | paste JSON
+                |             |                |
+                |      local Qwen model        |
+                v             v                v
+              validate identity, revision, fields and bounds
+                                |
+                   replace one in-memory draft
+                                |
+                  Godot viewport + undo history
+                                |
+                   optional new JSON snapshot
 
-## Validate and stage
+| Owner | Current responsibility | Boundary |
+|---|---|---|
+| open_code.py and lab_window.gd | Launch the standalone desktop and switch between Live scene and Code lab | No model is required to launch |
+| studio.gd | Selection, inspector, history, file picker, clipboard and asynchronous request lifecycle | Active selection, task or draft changes invalidate pending work |
+| studio_world.gd | Mesh construction, ray picking, movement, orbit and framing | Only built-in geometry and materials |
+| studio_agent.py | Build compact tasks, parse one JSON reply, enforce operation scope and export snapshots | No script loading, network calls or model-chosen file paths |
+| code_lab.infer | Invoke a configured Agent_Orch CLI using local-ask and report token counts | Executable and GGUF paths come from the operator |
+| code_panel.gd and code_lab.py | Edit a script buffer, preview the diff and compare console output on separate copies | Each execution requires a reviewed revision and explicit confirmation |
+| Existing review.py pipeline | Evaluate the supported collision proposal with independent Godot checks | Unchanged proposal validation, locks, trust, evidence and stale checks |
 
-Accept only set_collision_enabled for the pilot. Require a boolean, an existing matching shape, an unlocked node and an unchanged base. Reject unknown keys. Copy approved inputs to a temporary project. Run one writer at a time.
+### State and handoff
 
-## Observe and decide
+One draft contains 1 to 48 objects. An ID is unique within the draft. A selected edit can change only its position, color, uniform scale or yaw. The inspector and mesh picker refer to the same ID. Adds require new IDs. A new scene replaces the draft in a single undoable operation. The scene is separate from the on-disk Godot project and its dependency graph. Visual undo keeps up to 60 preceding snapshots. Closing the app drops session state unless the user exports a JSON snapshot.
 
-An independent runner loads the candidate and checks the intended body, contact height and route. Return the diff and test evidence to the editor. A rejected proposal expires. Approval applies only to that exact diff and revision.
+The local path sends one task and bounded metadata to a separate process. An edit includes the selected object. An add includes occupied IDs. The reply is untrusted, even from a local model. The UI checks the request version before updating. Clipboard requests include a content fingerprint covering the scene, selection, mode and task. The responder must echo that revision. This detects stale data and does not authenticate a provider. The clipboard is user-controlled. No cloud API or repository credentials are configured here.
 
-## Commit and recover
+The code path has different permissions. The user may deliberately copy a prompt containing code or send it to the local tool. The editor never runs a returned script automatically. Only trusted scripts should be executed. Disposable copies protect against ordinary project edits but do not contain arbitrary filesystem or network access. Script output is a diagnostic, never independent acceptance evidence.
 
-For M2, begin with one saved file and a closed scene. With exclusive ownership, journal the preimage and candidate, recheck disk state and replace on the same filesystem. On restart compare both digests. Preserve any third version and request review. Defer writes if ownership cannot be established.
+## Preserved repair and verification architecture
+
+The original review dock remains a separate workflow. Read the selected body, collider, scene path, dependencies and source digest from saved data. A file proposal accepts the existing typed collision operation. The generated editor proposals also support the constrained layer repair. Lock and digest checks precede testing. The runner imports copies when required, checks baseline and candidate separately and records station and traversal results. A stale or malformed result cannot establish a pass. See the [existing contract](09-contract.md).
+
+The dependency index, offline planners, benchmark and native exports keep their command-line entry points. The export builds from a narrow fixture allowlist. No studio, model or Python dependency is added to the exported game. A05 remains on hold. Journaled writes, concurrent-edit protection and interrupted restore remain prerequisites for a future apply feature.
+
+## Planned integration boundaries
+
+V02 will map draft IDs onto imported assets and saved node identities. V03 will let Agent_Orch supply verified, budgeted project context, with explicit adapter selection, usage accounting and a task journal. The studio should pass revision-bound requests and receive data, regardless of provider. V04 will connect trusted play sessions to the existing independent evidence workflow. Selection in a running game needs an explicit mapping back to editable source objects. V05 depends on recovery and authorized human usability evidence.
+
+Current exclusions include arbitrary scene import, native cloud provider calls, autonomous code execution, live patching of a running game and writing back to the source project. See the [roadmap](07-roadmap.md) and [studio instructions](10-studio.md).
