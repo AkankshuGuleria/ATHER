@@ -85,6 +85,9 @@ func _ready():
     task.text_changed.connect(func(_value): stamp += 1)
     side.add_child(task)
     actions.append(button(side,"Ask offline",request.bind("import_ask")))
+    var agents = bar(side)
+    actions.append(button(agents,"Copy request",request.bind("import_copy")))
+    actions.append(button(agents,"Paste reply",func(): request("import_paste",DisplayServer.clipboard_get())))
     var files = bar(side)
     actions.append(button(files,"Save draft",request.bind("import_save")))
     actions.append(button(files,"Load draft",func(): picker.popup_centered_ratio(0.8)))
@@ -298,6 +301,9 @@ func finish(reply):
         message("Saved under local-results\n"+result.saved)
     elif expected != stamp or world.grab != null:
         message("Draft changed. Try again.")
+    elif result.has("prompt"):
+        DisplayServer.clipboard_set(result.prompt)
+        message("Request copied. Review before sharing.")
     else:
         remember()
         edits = result.edits

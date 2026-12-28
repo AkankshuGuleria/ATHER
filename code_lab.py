@@ -82,9 +82,11 @@ def prompt(task, draft):
             "Task: " + task + "\nCurrent script:\n" + draft)
 
 
-def infer(message):
+def infer(message, model_path=None):
     """Only the operator's environment selects tools. The reply is always an untrusted draft."""
     paths = [Path(os.environ.get(k, "")) for k in ("AETHER_ORCH", "AETHER_LLAMA_SERVER", "AETHER_GGUF")]
+    if model_path is not None:
+        paths[2] = Path(model_path)
     if not all(p.is_absolute() and p.is_file() for p in paths):
         raise ValueError("Start with the Agent_Orch launcher or use Paste / Load.")
     cli, server, model = paths

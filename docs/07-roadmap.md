@@ -14,7 +14,7 @@ The [A09 performance follow-up](05-hardware.md#windows-laptop-checkpoint-28-dece
 
 [V02 passed Windows and Ubuntu CI](https://github.com/AkankshuGuleria/ATHER/actions/runs/52338622343) at 94d724f. The Windows runner exposed a path alias issue with material files, fixed by resolving the project root before checking individual path components.
 
-V03 has started locally. Run `python compare_edits.py` for the literal baseline. With AETHER_ORCH, AETHER_LLAMA_SERVER and AETHER_GGUF set to absolute paths for the trusted local tools and model, add `--local` for Agent_Orch. The report distinguishes correct, incorrect, rejected and unavailable results. It checks the whole draft after each isolated task, records elapsed time and available token counts, and does no retries. No cost estimate is inferred. Additional adapters, project context and correction loops remain pending.
+V03 adds [project-aware handoffs and repeatable multi-agent comparisons](11-agents.md). The reference, local model, self-review and trusted adapter paths share one edit validator. The comparison measures fixed edits only. Cloud access remains unconfigured.
 
 ## Active direction
 

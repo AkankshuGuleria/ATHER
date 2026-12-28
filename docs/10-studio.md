@@ -38,7 +38,7 @@ Use 1 to 48 unique IDs, each starting with an ASCII letter followed by up to 31 
 
 1. Choose **Open scene** and select a trusted .tscn such as game/dock.tscn. A separate draft opens. Select by clicking a mesh or using the list. Use Focus to center it, right-drag to orbit and scroll to zoom.
 2. Drag on the ground plane or edit world X, Y and Z. Scale and yaw are relative to the imported transform. Click the color strip to recolor one instance. Undo and Redo operate inside this draft.
-3. Try "Change the color to blue #2060ff." with **Ask offline**. Only the selected node can change. **Copy reference** copies the selection, revision and current edit for an external agent. Check the clipboard before sharing.
+3. Try "Change the color to blue #2060ff." with **Ask offline**. Only the selected node can change. Use [Copy request and Paste reply](11-agents.md) for revision-checked external edits. **Copy reference** copies the selection, revision and current edit for an external agent. Check the clipboard before sharing.
 4. **Save draft** writes a new import-*.json under local-results. Reopen the original scene and use **Load draft** inside its window to restore edits. Closing discards unsaved changes. If the scene or material changes, reopen the scene. Older drafts are rejected when the fingerprint differs.
 
 ![Actual Windows import after Agent_Orch recolored the deck](validation/studio-v02-edit.png)

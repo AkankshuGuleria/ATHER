@@ -2,6 +2,12 @@
 
 The developer works in ATHER. Godot renders the draft and runs tests. Agent_Orch connects local inference today and is the intended home for project context, task routing and model comparison. ATHER owns the scene and decides whether a reply can change it. A model never supplies executable instructions to the visual editor.
 
+## V03 project context and comparisons
+
+agent_context.py builds a bounded, in-memory index of project text files. studio_agent.py binds clipboard requests to the selection, task, draft, scene and project revision. The worker checks freshness again after inference. The UI separately rejects replies to superseded requests. No agent chooses the source path or gains an apply operation.
+
+compare_edits.py scores the entire resulting draft against fixed expected changes. edit_agents.py supplies a two-pass strategy and a trusted local adapter protocol. Each adapter receives a fresh request ID. The local CLI supports several named GGUF models. See [agent handoffs and comparisons](11-agents.md) for limits and report semantics.
+
 ## Editable imports (V02)
 
 Open scene passes the selected .tscn through studio_agent.py to scene_preview.py. The parser reads bounded text, composes world transforms and resolves supported solid material files beneath the project root. The editor constructs fresh mesh and material instances. It never loads the source scene into the engine.
