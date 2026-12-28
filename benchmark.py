@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 import statistics
 import subprocess
@@ -17,7 +18,29 @@ MODES = {"full": (30000, 60000), "quick": (1000, 4000), "smoke": (100, 300)}
 STAGES = ("baseline", "candidate") * 3
 
 
-def capture(scene, script, mode, stage, preview=None):
+def adapter(mode, index):
+    """Resolve one explicit device for the whole suite. Never select by timing."""
+    if mode == "smoke":
+        if index is not None:
+            raise ValueError("Headless smoke mode cannot select a GPU")
+        return None, None
+    name = None
+    if index is None:
+        preference = verify.RESULTS / "benchmark-gpu.json"
+        if not preference.exists():
+            return None, None
+        config = json.loads(preference.read_bytes())
+        if not isinstance(config, dict) or set(config) != {"index", "device"}:
+            raise ValueError("Expected index and device in benchmark-gpu.json")
+        index, name = config["index"], config["device"]
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("Missing GPU name in benchmark-gpu.json")
+    if type(index) is not int or not 0 <= index <= 2147483647:
+        raise ValueError("Invalid GPU index")
+    return index, name
+
+
+def capture(scene, script, mode, stage, preview=None, gpu_index=None):
     warm, duration = MODES[mode]
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
@@ -25,16 +48,20 @@ def capture(scene, script, mode, stage, preview=None):
         (folder / "dock.tscn").write_bytes(scene)
         (folder / "benchmark.gd").write_bytes(script)
         target = folder / "sample.json"
-        log, code = engine.run(folder, "--script", "res://benchmark.gd", "--",
+        options = [] if gpu_index is None else ["--gpu-index", str(gpu_index)]
+        log, code = engine.run(folder, *options, "--script", "res://benchmark.gd", "--",
                                target.as_posix(), stage, str(warm), str(duration),
                                *([str(preview)] if preview else []),
                                rendered=mode != "smoke", timeout=30 + (warm + duration) // 1000)
         if code or "ERROR:" in log or not target.is_file():
             raise RuntimeError(f"Godot benchmark failed ({code})\n{log[-1400:]}")
+        if gpu_index is not None and re.findall(r"Using Device #(\d+)\b", log) != [str(gpu_index)]:
+            raise RuntimeError(f"Godot did not confirm GPU index {gpu_index}")
         return json.loads(target.read_bytes())
 
 
-def collect(mode, previews=None):
+def collect(mode, previews=None, gpu_index=None):
+    gpu_index, expected_device = adapter(mode, gpu_index)
     dock = verify.GAME / "dock.tscn"
     route = verify.ROOT / "benchmark.gd"
     source, script = dock.read_bytes(), route.read_bytes()
@@ -43,14 +70,17 @@ def collect(mode, previews=None):
     for index, stage in enumerate(STAGES):
         print(f"Pair {index // 2 + 1} | {stage}", flush=True)
         preview = previews / stage if previews and index >= 4 and mode != "smoke" else None
-        run = capture(scene, script, mode, stage, preview)
+        options = {} if gpu_index is None else {"gpu_index": gpu_index}
+        run = capture(scene, script, mode, stage, preview, **options)
         if dock.read_bytes() != source or route.read_bytes() != script:
             raise RuntimeError("Benchmark inputs changed")
         validate(run, mode, stage)
+        if expected_device is not None and run["device"] != expected_device:
+            raise ValueError(f"Expected {expected_device}, got {run['device']}. Check benchmark-gpu.json")
         print(f"  {len(run['frame_us'])} frames | {run['peak_static_bytes']} static bytes | "
               f"{run['peak_video_bytes']} video bytes | {run['device'] or 'headless'}", flush=True)
         runs.append(run)
-    return {"schema": 1, "task": "benchmark", "mode": mode, "runs": runs,
+    return {"schema": 1, "task": "benchmark", "mode": mode, "runs": runs, "gpu_index": gpu_index,
             "scene_sha256": hashlib.sha256(scene).hexdigest(),
             "route_sha256": hashlib.sha256(script).hexdigest()}
 
@@ -131,6 +161,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=MODES, default="full",
                         help="full rendered benchmark, quick rendered diagnostic or headless smoke")
+    parser.add_argument("--gpu-index", type=int, help="pin the same Godot GPU index for all six rendered trials")
     parser.add_argument("--report", help="new JSON path under local-results (default timestamped)")
     args = parser.parse_args(argv)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
@@ -140,7 +171,7 @@ def main(argv=None):
         if args.mode != "smoke":
             verify.RESULTS.mkdir(exist_ok=True)
             previews = Path(tempfile.mkdtemp(prefix="views-", dir=verify.RESULTS))
-        record = collect(args.mode, previews)
+        record = collect(args.mode, previews, args.gpu_index)
         record["started_utc"] = stamp
         if previews:
             record["views"] = previews.name

@@ -100,7 +100,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 xvfb xauth xdotool libgl1-mesa-dri
-          xvfb-run -a python benchmark.py --mode quick
+          xvfb-run -a python benchmark.py --mode quick --gpu-index 0
       - name: Exercise release windows on an isolated X11 display
         if: ${{ !cancelled() && steps.templates.outcome == 'success' && runner.os == 'Linux' }}
         run: xvfb-run -a python check_viewer_x11.py

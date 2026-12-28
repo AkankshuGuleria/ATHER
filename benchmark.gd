@@ -28,6 +28,19 @@ func mesh(parent, geometry, pos, size, color):
     parent.add_child(item)
     return item
 
+# One batch per island and material keeps distant islands separately cullable.
+func tree_batch(geometry, color, transforms):
+    var instances = MultiMesh.new()
+    instances.transform_format = MultiMesh.TRANSFORM_3D
+    instances.mesh = geometry
+    instances.instance_count = transforms.size()
+    for i in transforms.size():
+        instances.set_instance_transform(i, transforms[i])
+    var group = MultiMeshInstance3D.new()
+    group.multimesh = instances
+    group.material_override = material(color)
+    scene.add_child(group)
+
 func build():
     rng.seed = SEED
     scene = load("res://dock.tscn").instantiate()
@@ -72,12 +85,18 @@ func build():
     for island in [Vector3(0,-1,-16), Vector3(-19,-1,5), Vector3(20,-1,-8)]:
         mesh(scene, rock, island, Vector3(26, 4, 24), "d8b978")
         mesh(scene, rock, island + Vector3.UP * 0.5, Vector3(23, 4, 21), "72974c")
+        var trunks = []
+        var crowns = [[], [], []]
+        var colors = ["205c49", "397654", "468c64"]
         for i in 65:
             var pos = island + Vector3(rng.randf_range(-7,7), 1.5, rng.randf_range(-6,6))
             var h = rng.randf_range(1.5, 5)
-            mesh(scene, box, pos, Vector3(0.2,h,0.2), "65492e")
-            mesh(scene, cone, pos + Vector3.UP * h * 0.55, Vector3(h*0.55,h*0.6,h*0.55),
-                    ["205c49","397654","468c64"][i % 3])
+            trunks.append(Transform3D(Basis.from_scale(Vector3(0.2,h,0.2)), pos))
+            var scale = Vector3(h*0.55,h*0.6,h*0.55)
+            crowns[i % 3].append(Transform3D(Basis.from_scale(scale), pos + Vector3.UP * h * 0.55))
+        tree_batch(box, "65492e", trunks)
+        for i in colors.size():
+            tree_batch(cone, colors[i], crowns[i])
     for plank in 25:
         mesh(scene, box, Vector3(0,0.205,plank*0.4-4.8), Vector3(4,0.03,0.38),
                 ["a66c45","ad724a","b77d51"][plank%3])

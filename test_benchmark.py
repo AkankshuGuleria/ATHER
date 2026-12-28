@@ -31,6 +31,56 @@ def record(mode="full", times=(20, 20, 20, 20, 20, 20)):
 
 
 class BenchmarkTests(unittest.TestCase):
+    def test_gpu_selection_is_explicit_and_stable_across_pairs(self):
+        calls = []
+
+        def capture(scene, script, mode, stage, preview, gpu_index):
+            calls.append((stage, gpu_index))
+            return sample(mode, stage)
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(verify, "RESULTS", Path(tmp)), \
+                mock.patch("benchmark.capture", side_effect=capture), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(benchmark.adapter("full", None), (None, None))
+            preference = verify.RESULTS / "benchmark-gpu.json"
+            preference.write_text('{"index":1,"device":"test"}')
+            data = benchmark.collect("quick")
+            self.assertEqual(data["gpu_index"], 1)
+            self.assertEqual(calls, [(stage, 1) for stage in benchmark.STAGES])
+            self.assertEqual(benchmark.adapter("full", 0), (0, None))
+            self.assertEqual(benchmark.adapter("smoke", None), (None, None))
+            preference.write_text('{"index":1,"device":"other"}')
+            with self.assertRaisesRegex(ValueError, "Expected other"):
+                benchmark.collect("quick")
+
+    def test_invalid_or_headless_adapter_rejected(self):
+        with self.assertRaises(ValueError):
+            benchmark.adapter("smoke", 0)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(verify, "RESULTS", Path(tmp)):
+            for config in (None, {}, {"index": True, "device": "test"},
+                           {"index": 0, "device": ""}, {"index": -1, "device": "test"}):
+                (verify.RESULTS / "benchmark-gpu.json").write_text(json.dumps(config))
+                with self.assertRaises(ValueError):
+                    benchmark.adapter("quick", None)
+
+    def test_driver_must_confirm_requested_index(self):
+        for logged in ("", "Using Device #0", "Using Device #10", "Using Device #1"):
+            def engine_run(folder, *args, **kwargs):
+                self.assertEqual(args[:2], ("--gpu-index", "1"))
+                (folder / "sample.json").write_text("{}")
+                return logged, 0
+
+            with mock.patch("engine.run", side_effect=engine_run):
+                if logged == "Using Device #1":
+                    self.assertEqual(benchmark.capture(b"", b"", "quick", "baseline", gpu_index=1), {})
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "did not confirm"):
+                        benchmark.capture(b"", b"", "quick", "baseline", gpu_index=1)
+
+    def test_absolute_budget_is_independent_of_relative_regression(self):
+        result = benchmark.summarize(record(times=(50, 40) * 3))
+        self.assertEqual(result["decision"], "no_regression")
+        self.assertFalse(result["within_budget"])
+
     def test_statistics(self):
         self.assertEqual(benchmark.percentiles(range(1, 21)), {"p50": 10.5, "p95": 19})
         self.assertEqual(benchmark.percentiles([11, 2, 3]), {"p50": 3, "p95": 11})

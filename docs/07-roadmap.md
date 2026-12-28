@@ -6,6 +6,8 @@ Use the backlog as the working plan. Each milestone ends in a demonstration that
 
 The [windowed diagnostic and engineering review](validation/README.md) cover the Windows prototype based on 6931de2. A05 remains on hold, including interrupted-write tests. A11 has [study materials](../study/facilitator/PROTOCOL.md) ready for review. Sessions conducted so far are zero. Keep A11 queued pending authorization. The milestone descriptions below are planning history.
 
+The [A09 performance follow-up](05-hardware.md#windows-laptop-checkpoint-28-december-2026) passed the full 33.33 ms frame budget on the laptop display adapter. The discrete adapter remains a separate performance limitation. This does not change the usability or editing gates.
+
 ## M0 and first session
 
 Run the dock check twice and the unit tests. Read the diff. Start A01 by recording the same evidence as JSON. Mock a timeout and confirm that failure remains visible. Commit only after reviewing the changes.
