@@ -43,7 +43,20 @@ Both go through the same checks. AETHER centers the object, stands it on the gro
 
 **Expect rough results from a very small model.** With Qwen2.5-Coder 1.5B on 29 December 2026, a chair and the basic form of a house came out recognizable. A robot and a snowman did not, and the house door stood on the roof. Asked to make a sword blade 3 meters tall, the model changed its depth. The car in the picture was written by a larger model.
 
-Custom objects are simple low-poly drafts. They have no textures, curves, animation, collision or export to a Godot scene.
+Custom objects are simple low-poly drafts. They have no textures, curves or animation.
+
+## Save to Godot
+
+**Save to Godot / Selected object as a new scene** writes a file such as `game/objects/wooden_table.tscn`. In the Godot editor, drag it from the FileSystem dock into your scene. The file needs no scripts or other files, so you can also copy it to another Godot 4.8 project. **Whole draft as a new scene** saves every object in its place.
+
+- **It only creates files.** If the name is taken it adds a number, such as `wooden_table_2.tscn`. Existing scenes are never opened or changed. A linked objects folder is refused.
+- **Solid** is on by default. Each part gets a collision shape that matches what you see, so players can stand on it. Switch it off in the same menu for things such as a sword in a hand.
+- The object starts at the origin, at its current size and without its yaw. The sea in the picture is not saved.
+- After writing, Studio loads the file again and compares its parts, colors and collision with the original. A file that differs is removed and you see an error.
+
+The collision has no physics of its own. Saved objects stay where you put them and do not fall or roll. Saving again after a change makes another file, so placed copies of the first one do not update. Keep the exported JSON draft if you want to edit the object later. **Open scene** can show a saved object of up to 48 parts and 64 KiB, but as separate meshes.
+
+A new file is a project change, so earlier review results in the panel turn stale. Delete unwanted files yourself.
 
 ## Use another agent
 
@@ -66,7 +79,7 @@ Use 1 to 48 unique IDs, each starting with an ASCII letter followed by up to 31 
 
 ![Actual Windows import after Agent_Orch recolored the deck](validation/studio-v02-edit.png)
 
-Supported scenes use up to 48 embedded BoxMesh, horizontal PlaneMesh, QuadMesh, SphereMesh, CapsuleMesh or CylinderMesh instances. Position and nested Transform3D are supported. Use opaque StandardMaterial3D colors, roughness and metallic values embedded or in simple project-local res:// .tres files. Each file is limited to 64 KiB. Use Godot's serialized Transform3D for rotation and scale.
+Supported scenes use up to 48 embedded BoxMesh, PrismMesh, horizontal PlaneMesh, QuadMesh, SphereMesh, CapsuleMesh or CylinderMesh instances. Position and nested Transform3D are supported. Use opaque StandardMaterial3D colors, roughness and metallic values embedded or in simple project-local res:// .tres files. Each file is limited to 64 KiB. Use Godot's serialized Transform3D for rotation and scale.
 
 This is a static mesh draft with independent instance edits. Planes and quads use thin boxes, tessellation uses Studio defaults and lighting comes from Studio. Editing a parent mesh does not move its children. Scripts, connections, physics simulation, textures, arbitrary models and instanced subscenes are outside the supported set. Save never modifies the original scene.
 
@@ -95,4 +108,4 @@ Windows smoke test with Qwen2.5-Coder 1.5B Instruct Q4_K_M via Agent_Orch change
 
 Run `python verify.py`, `python -m unittest` and `python check_studio.py` with GODOT configured. Automated Studio checks run without an installed model. Repeat the first edit manually to check actual local inference.
 
-V01 covers built-in shapes and V06 adds objects made of parts. Importing arbitrary projects, mapping runtime instances to source files, direct cloud adapters and interactive game testing remain on the [roadmap](07-roadmap.md). A05 stays on hold. A11 sessions have not begun. For the earlier workflow, use the original README commands or a separate checkout of 32d5672. Keep any exported drafts separately.
+V01 covers built-in shapes, V06 adds objects made of parts and V07 saves them as Godot scenes. Importing arbitrary projects, mapping runtime instances to source files, direct cloud adapters and interactive game testing remain on the [roadmap](07-roadmap.md). A05 stays on hold. A11 sessions have not begun. For the earlier workflow, use the original README commands or a separate checkout of 32d5672. Keep any exported drafts separately.

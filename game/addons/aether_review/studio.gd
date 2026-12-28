@@ -1,5 +1,6 @@
 extends VBoxContainer
 const World = preload("studio_world.gd")
+const Saver = preload("scene_saver.gd")
 const MODES = ["edit","build","add","new"]
 const SHAPES = ["box","sphere","cylinder","cone","wedge"]
 const PART_LIMIT = 32
@@ -29,6 +30,7 @@ var last_edit = ""
 var last_edit_ms = 0
 var drag_saved = false
 var add_menu = MenuButton.new()
+var save_menu = MenuButton.new()
 # A custom object is made of parts. This is the part being edited, or -1 for the whole object.
 var piece = -1
 var piece_row = HBoxContainer.new()
@@ -101,6 +103,17 @@ func _ready():
     button(tools,"Frame all",func(): world.frame(objects))
     button(tools,"Open scene",func(): picker.popup_centered_ratio(0.7))
     button(tools,"Export draft",send.bind("export"))
+    save_menu.text = "Save to Godot"
+    save_menu.tooltip_text = "Create a new scene file in the objects folder of this project"
+    var choices = save_menu.get_popup()
+    choices.add_item("Selected object as a new scene")
+    choices.add_item("Whole draft as a new scene")
+    choices.add_separator()
+    choices.add_check_item("Solid, so players can stand on it")
+    choices.set_item_checked(3,true)
+    choices.hide_on_checkable_item_selection = false
+    choices.index_pressed.connect(save_scene)
+    tools.add_child(save_menu)
     left.add_child(world)
     label(left,"Left drag to move    /    Right drag to orbit    /    Scroll to zoom    /    Double-click a part to edit it")
     world.picked.connect(select)
@@ -449,6 +462,16 @@ func remove_asset():
     objects.erase(current())
     selected = objects[0].id
     repaint()
+
+func save_scene(index):
+    var choices = save_menu.get_popup()
+    if index == 3:
+        choices.set_item_checked(3,not choices.is_item_checked(3))
+        return
+    var result = Saver.save(world,[current()] if index == 0 else objects,choices.is_item_checked(3))
+    note.text = result.get("error","")
+    if result.has("path"):
+        note.text = "Saved %s. In Godot, drag it from the FileSystem dock into a scene." % result.path
 
 func open_file(path):
     if path.get_extension().to_lower() == "tscn":

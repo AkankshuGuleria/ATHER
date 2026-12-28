@@ -125,7 +125,7 @@ func geometry(item):
             mesh.bottom_radius = item.bottom_radius
             mesh.height = item.size[1]
         _:
-            mesh = BoxMesh.new()
+            mesh = PrismMesh.new() if item.shape == "PrismMesh" else BoxMesh.new()
             mesh.size = Vector3(item.size[0],item.size[1],item.size[2])
     return mesh
 

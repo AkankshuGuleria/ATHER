@@ -11,6 +11,7 @@ import verify
 
 def run():
     for name, marker in (("studio_test.gd", "STUDIO TEST 0"), ("code_panel_test.gd", "CODE PANEL OK"),
+                         ("scene_saver_test.gd", "SAVER TEST 0"),
                          ("playtest_test.gd", "PLAYTEST TEST 0")):
         with tempfile.TemporaryDirectory() as tmp:
             game = check_panel.copy(Path(tmp) / "studio")

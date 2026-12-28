@@ -26,9 +26,9 @@ def geometry(shape, props):
 
     extra = {}
     allowed = {"material", "resource_name"}
-    if shape in ("PlaneMesh", "BoxMesh", "QuadMesh"):
+    if shape in ("PlaneMesh", "BoxMesh", "PrismMesh", "QuadMesh"):
         allowed.add("size")
-        if shape == "BoxMesh":
+        if shape in ("BoxMesh", "PrismMesh"):
             size = vector(props.get("size", "Vector3(1,1,1)"), "Vector3", 3)
         else:
             default = "Vector2(2,2)" if shape == "PlaneMesh" else "Vector2(1,1)"
@@ -48,7 +48,7 @@ def geometry(shape, props):
                 raise ValueError("Capsule height must cover both ends.")
         size = [radius*2, h, radius*2]
     else:
-        raise ValueError("Use Box, Plane, Quad, Sphere, Capsule or Cylinder meshes.")
+        raise ValueError("Use Box, Prism, Plane, Quad, Sphere, Capsule or Cylinder meshes.")
     if min(size) < 0.0001 or set(props) - allowed:
         raise ValueError("Unsupported mesh dimensions or properties.")
     return size, extra

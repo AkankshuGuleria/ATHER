@@ -65,7 +65,7 @@ class ScenePreviewTests(unittest.TestCase):
             self.inspect(scene.replace("res://solid", "res://../solid"))
 
     def test_mesh_variants_and_parent_basis(self):
-        for shape in ("SphereMesh", "CapsuleMesh", "CylinderMesh", "QuadMesh"):
+        for shape in ("SphereMesh", "CapsuleMesh", "CylinderMesh", "PrismMesh", "QuadMesh"):
             scene = self.dock.replace("BoxMesh", shape).replace("size = Vector3(4, 0.4, 10)", "", 1)
             scene = scene.replace('name="Lab" type="Node3D"]',
                 'name="Lab" type="Node3D"]\ntransform = Transform3D(0,-1,0,1,0,0,0,0,1,4,2,3)')

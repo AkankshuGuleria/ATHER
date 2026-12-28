@@ -211,6 +211,7 @@ func make(data):
                 mesh.rotation_degrees = vector(item.rotation)
             if active == data.id and active_part >= 0 and active_part < n.get_child_count():
                 var mesh = n.get_child(active_part)
+                mesh.set_meta("plain",mesh.material_override)
                 mesh.material_override = mesh.material_override.duplicate()
                 mesh.material_override.emission_enabled = true
                 mesh.material_override.emission = Color("4a3d10")
