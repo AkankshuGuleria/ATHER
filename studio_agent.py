@@ -115,7 +115,7 @@ def imported_edits(items, meshes):
     return items
 
 
-def edit_import(data):
+def edit_import(data, infer=None):
     from scene_preview import inspect_scene
     source = inspect_scene(data["path"])
     key = source["fingerprint"]
@@ -142,7 +142,9 @@ def edit_import(data):
               ". Return only a JSON object with the exact id and changed fields. "
               "Allowed: color (#RRGGBB), position ([x,y,z]), scale (0.1 to 5), yaw (degrees). "
               "Task: " + data["task"])
-    raw, usage = code_lab.infer(prompt)
+    raw, usage = (infer or code_lab.infer)(prompt)
+    if inspect_scene(data["path"])["fingerprint"] != key:
+        raise ValueError("Source changed while waiting for the model.")
     patch = decode(raw)
     if patch.get("id") != obj["id"] or len(patch) < 2:
         raise ValueError("Reply must edit the selected node.")

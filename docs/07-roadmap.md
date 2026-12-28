@@ -12,6 +12,10 @@ The [A09 performance follow-up](05-hardware.md#windows-laptop-checkpoint-28-dece
 
 [V01 passed Windows and Ubuntu CI](https://github.com/AkankshuGuleria/ATHER/actions/runs/52335579986) at e1bdebf, including the low-angle drag regression. CI exercises Studio without inference. See the [Studio guide](10-studio.md) for the local model check and the V02 editable import workflow. V02 supports six mesh families and solid materials, including project-local .tres references. Full project loading, textured models and cross-project identity remain outside this milestone.
 
+[V02 passed Windows and Ubuntu CI](https://github.com/AkankshuGuleria/ATHER/actions/runs/52338622343) at 94d724f. The Windows runner exposed a path alias issue with material files, fixed by resolving the project root before checking individual path components.
+
+V03 has started locally. Run `python compare_edits.py` for the literal baseline. With AETHER_ORCH, AETHER_LLAMA_SERVER and AETHER_GGUF set to absolute paths for the trusted local tools and model, add `--local` for Agent_Orch. The report distinguishes correct, incorrect, rejected and unavailable results. It checks the whole draft after each isolated task, records elapsed time and available token counts, and does no retries. No cost estimate is inferred. Additional adapters, project context and correction loops remain pending.
+
 ## Active direction
 
 Keep each milestone independently testable. The following proposed demonstrations complement the reviewed backlog. They do not relax any earlier gate.

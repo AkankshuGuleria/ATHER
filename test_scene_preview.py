@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import studio_agent
+import compare_edits
 
 import scene_preview
 import verify
@@ -90,6 +91,25 @@ class ScenePreviewTests(unittest.TestCase):
         self.assertEqual(result["edits"][0]["color"], "#ff0000")
         self.assertEqual(result["edits"][1], edits[1])
         self.assertEqual(scene_preview.inspect_scene(self.path), source)
+
+    def test_edit_comparison(self):
+        self.assertTrue(all(r["outcome"] == "correct" for r in compare_edits.compare(compare_edits.literal)))
+        rows = compare_edits.compare(lambda _: ('{"id":"Dock/Surface","scale":2}', {"prompt_tokens": 12}))
+        self.assertEqual([r["outcome"] for r in rows], ["incorrect", "rejected", "incorrect"])
+        self.assertEqual(rows[1]["usage"]["prompt_tokens"], 12)
+
+    def test_model_reply_after_source_change(self):
+        source = self.inspect(self.dock)
+        edits = [dict(id=m["node"], position=m["position"], color="#112233", scale=1, yaw=0)
+                 for m in source["meshes"]]
+
+        def delayed(prompt):
+            self.path.write_text(self.dock.replace("Surface", "Renamed"))
+            return '{"id":"Dock/Surface","yaw":45}', {}
+
+        with self.assertRaisesRegex(ValueError, "Source changed"):
+            studio_agent.edit_import(dict(path=self.path, fingerprint=source["fingerprint"],
+                edits=edits, index=0, action="import_ask", task="Rotate"), delayed)
 
     def test_refuse_ambiguous_or_unsupported_data(self):
         for data in [self.dock.replace('id="Sea"', 'id="Wood"'),
