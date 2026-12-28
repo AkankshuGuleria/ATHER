@@ -56,10 +56,10 @@ def report_path(text):
     return target
 
 
-def save(record, text):
+def save(record, text, indent=2):
     # Check again because the folder may have changed while the engine ran.
     target = report_path(text)
-    data = (json.dumps(record, indent=2) + "\n").encode()
+    data = (json.dumps(record, indent=indent) + "\n").encode()
     RESULTS.mkdir(exist_ok=True)
     with open(target, "xb") as file:
         file.write(data)

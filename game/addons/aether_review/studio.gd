@@ -1,6 +1,9 @@
 extends VBoxContainer
 const World = preload("studio_world.gd")
-const MODES = ["edit","add","new"]
+const MODES = ["edit","build","add","new"]
+const SHAPES = ["box","sphere","cylinder","cone","wedge"]
+const PART_LIMIT = 32
+const SCENE_PART_LIMIT = 200
 var world = World.new()
 var objects = []
 var selected = "Beacon"
@@ -26,7 +29,16 @@ var last_edit = ""
 var last_edit_ms = 0
 var drag_saved = false
 var add_menu = MenuButton.new()
-const KINDS = ["box","sphere","cylinder","cone","tree","lighthouse","boat","rock","island","pier"]
+# A custom object is made of parts. This is the part being edited, or -1 for the whole object.
+var piece = -1
+var piece_row = HBoxContainer.new()
+var piece_list = OptionButton.new()
+var piece_shape = OptionButton.new()
+var piece_tint = ColorPickerButton.new()
+var piece_fields = []
+var whole = VBoxContainer.new()
+var detail = VBoxContainer.new()
+const KINDS = ["box","sphere","cylinder","cone","tree","lighthouse","boat","rock","island","pier","custom"]
 
 func example():
     var result = []
@@ -90,9 +102,10 @@ func _ready():
     button(tools,"Open scene",func(): picker.popup_centered_ratio(0.7))
     button(tools,"Export draft",send.bind("export"))
     left.add_child(world)
-    label(left,"Left drag to move    /    Right drag to orbit    /    Scroll to zoom")
+    label(left,"Left drag to move    /    Right drag to orbit    /    Scroll to zoom    /    Double-click a part to edit it")
     world.picked.connect(select)
     world.dragged.connect(drag)
+    world.part_picked.connect(select_piece)
     var side = VBoxContainer.new()
     side.custom_minimum_size.x = 318
     side.add_theme_constant_override("separation",8)
@@ -101,8 +114,11 @@ func _ready():
     inspector.fit_to_longest_item = false
     inspector.item_selected.connect(func(idx): select(objects[idx].id))
     side.add_child(inspector)
+    build_piece_editor(side)
+    side.add_child(whole)
+    side.add_child(detail)
     for captions in [["X","Y","Z"],["Size","Yaw"]]:
-        var bar = row(side)
+        var bar = row(whole)
         for caption in captions:
             var col = VBoxContainer.new()
             col.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -131,17 +147,19 @@ func _ready():
     button(edit_bar,"Remove",remove_asset)
     button(edit_bar,"Copy asset",func():
         DisplayServer.clipboard_set(JSON.stringify(current()))
-        note.text = "Selected object copied as JSON.")
+        note.text = "Selected object copied as JSON, with all its parts." if current().has("parts") else "Selected object copied as JSON.")
     side.add_child(HSeparator.new())
     label(side,"AGENT_ORCH   /   LOCAL")
-    for caption in ["Edit selection","Add objects","New scene"]:
+    for caption in ["Edit selection","Build an object","Add ready-made objects","New ready-made scene"]:
         mode.add_item(caption)
     side.add_child(mode)
     task.placeholder_text = "Make the lighthouse blue"
     task.max_length = 800
     side.add_child(task)
     task.text_changed.connect(func(_text): version += 1)
-    mode.item_selected.connect(func(_idx): version += 1)
+    mode.item_selected.connect(func(_idx):
+        version += 1
+        hint())
     task.text_submitted.connect(func(_s): send("ask"))
     var generate = button(side,"Ask offline",send.bind("ask"))
     generate.add_theme_color_override("font_color",Color("67ebc6"))
@@ -162,6 +180,70 @@ func _ready():
     add_child(picker)
     repaint()
     world.frame(objects)
+
+func build_piece_editor(side):
+    piece_list.fit_to_longest_item = false
+    piece_list.clip_text = true
+    piece_list.size_flags_horizontal = SIZE_EXPAND_FILL
+    piece_list.item_selected.connect(func(index): select_piece(index - 1))
+    piece_row.add_child(piece_list)
+    for shape in SHAPES:
+        piece_shape.add_item(shape.capitalize())
+    piece_shape.item_selected.connect(func(index): update_piece(SHAPES[index],"shape"))
+    piece_row.add_child(piece_shape)
+    piece_tint.custom_minimum_size = Vector2(46,31)
+    piece_tint.edit_alpha = false
+    piece_tint.color_changed.connect(func(color): update_piece("#"+color.to_html(false),"color"))
+    piece_row.add_child(piece_tint)
+    side.add_child(piece_row)
+    for line in [["position",["X","Y","Z"],"center"],["size",["W","H","D"],"width, height and depth"],
+            ["rotation",["X°","Y°","Z°"],"tilt in degrees"]]:
+        var bar = row(detail)
+        for axis in 3:
+            var field = SpinBox.new()
+            field.prefix = line[1][axis]
+            field.tooltip_text = "Part " + line[2]
+            field.size_flags_horizontal = SIZE_EXPAND_FILL
+            field.min_value = {"position":-10,"size":0.01,"rotation":-360}[line[0]]
+            field.max_value = {"position":10,"size":20,"rotation":360}[line[0]]
+            field.step = 0.01
+            field.custom_arrow_step = 5 if line[0] == "rotation" else 0.05
+            field.value_changed.connect(update_piece.bind(line[0],axis))
+            piece_fields.append(field)
+            bar.add_child(field)
+
+func hint():
+    task.placeholder_text = ["Make the lighthouse blue","A house with a red roof and a door",
+        "Two trees and a red boat","A lighthouse on an island"][mode.selected]
+    if mode.selected == 0 and piece >= 0:
+        task.placeholder_text = "Make this part red"
+
+func select_piece(index):
+    var count = current().get("parts",[]).size()
+    index = index if index >= 0 and index < count else -1
+    if index != piece:
+        piece = index
+        repaint()
+
+func update_piece(value, key, axis = -1):
+    if updating or piece < 0:
+        return
+    remember("%s/%d/%s/%d" % [selected,piece,key,axis])
+    var item = current().parts[piece]
+    if axis < 0:
+        item[key] = value
+    else:
+        item[key][axis] = value
+    repaint()
+
+func part_total():
+    return objects.reduce(func(total,item): return total + item.get("parts",[]).size(),0)
+
+func room_for_parts(extra):
+    if part_total() + extra <= SCENE_PART_LIMIT:
+        return true
+    note.text = "This draft has reached its limit of %d parts in custom objects." % SCENE_PART_LIMIT
+    return false
 
 func current() -> Dictionary:
     for item in objects:
@@ -193,6 +275,8 @@ func travel(forward):
     var before = world.objects.keys()
     last_edit = ""
     objects = state[0]
+    if selected != state[1]:
+        piece = -1
     selected = state[1]
     repaint()
     # Keep the developer's view unless objects appeared or disappeared.
@@ -203,6 +287,9 @@ func travel(forward):
 func repaint():
     version += 1
     drag_version = -1
+    if piece >= current().get("parts",[]).size():
+        piece = -1
+    world.active_part = piece
     world.render(objects, selected)
     inspector.clear()
     for obj in objects:
@@ -217,6 +304,25 @@ func sync():
     var values = obj.position + [obj.scale,obj.yaw]
     for i in fields.size():
         fields[i].set_value_no_signal(values[i])
+    var parts = obj.get("parts",[])
+    piece_row.visible = not parts.is_empty()
+    whole.visible = piece < 0
+    detail.visible = piece >= 0
+    piece_shape.visible = piece >= 0
+    piece_tint.visible = piece >= 0
+    piece_list.clear()
+    piece_list.add_item("Whole object, %d part%s" % [parts.size(),"" if parts.size() == 1 else "s"])
+    for i in parts.size():
+        piece_list.add_item("%d   %s" % [i + 1,parts[i].get("name",parts[i].shape)])
+    piece_list.select(piece + 1)
+    if piece >= 0:
+        var item = parts[piece]
+        piece_shape.select(SHAPES.find(item.shape))
+        piece_tint.color = Color(item.get("color",obj.color))
+        var numbers = item.position + item.size + item.rotation
+        for i in piece_fields.size():
+            piece_fields[i].set_value_no_signal(numbers[i])
+    hint()
     undo_button.disabled = history.is_empty()
     redo_button.disabled = future.is_empty()
     updating = false
@@ -226,6 +332,10 @@ func select(id):
         return
     if selected != id:
         version += 1
+        if piece >= 0:
+            piece = -1
+            selected = id
+            repaint()
     selected = id
     world.active = id
     world.move_item(current())
@@ -273,21 +383,43 @@ func add_asset(index):
     if objects.size() >= 48:
         note.text = "This draft has reached its 48 object limit."
         return
-    remember()
     var kind = KINDS[index]
+    if kind == "custom" and not room_for_parts(1):
+        return
+    remember()
+    piece = -1
     selected = kind.capitalize()
     var i = 2
     while world.objects.has(selected):
         selected = kind.capitalize() + "_" + str(i)
         i += 1
     objects.append({"id":selected,"kind":kind,"position":[1,0,1],"color":"#d58b52","scale":1,"yaw":0})
+    if kind == "custom":
+        objects[-1].parts = [{"name":"part","shape":"box","position":[0,0.5,0],"size":[1,1,1],"rotation":[0,0,0]}]
+        piece = 0
     repaint()
     world.frame(objects)
     note.text = "Added " + selected + ". Drag it into place."
+    if kind == "custom":
+        note.text = "Added one part. Shape it above, then use Duplicate to add more."
 
 func duplicate_asset():
+    if piece >= 0:
+        var parts = current().parts
+        if parts.size() >= PART_LIMIT:
+            note.text = "A custom object holds up to %d parts." % PART_LIMIT
+        elif room_for_parts(1):
+            remember()
+            var copy = parts[piece].duplicate(true)
+            copy.position[1] = minf(copy.position[1] + copy.size[1],10)
+            parts.append(copy)
+            piece = parts.size() - 1
+            repaint()
+        return
     if objects.size() >= 48:
         note.text = "This draft has reached its 48 object limit."
+        return
+    if not room_for_parts(current().get("parts",[]).size()):
         return
     remember()
     var item = current().duplicate(true)
@@ -301,6 +433,15 @@ func duplicate_asset():
     repaint()
 
 func remove_asset():
+    if piece >= 0:
+        if current().parts.size() == 1:
+            note.text = "Keep one part, or choose the whole object to remove it."
+            return
+        remember()
+        current().parts.remove_at(piece)
+        piece = -1
+        repaint()
+        return
     if objects.size() == 1:
         note.text = "Keep one object or start a new scene."
         return
@@ -327,10 +468,17 @@ func send(action, reply = ""):
         note.text = "Reply exceeds 64 KiB."
         return
     var data = {"objects":objects,"selected":selected,"mode":MODES[mode.selected],
-                "task":task.text,"action":action,"reply":reply}
+                "task":task.text,"action":action,"reply":reply,"part":piece}
     if action.begins_with("import_"):
         data.merge(preview.payload(),true)
     note.text = "Generating locally..." if action == "ask" else "Checking draft..."
+    var command = worker_command()
+    worker = Thread.new()
+    if worker.start(exchange.bind(command[0],command[1],JSON.stringify(data),version,data.mode,action)) != OK:
+        worker = null
+        note.text = "Could not start local worker."
+
+func worker_command():
     var root = ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
     var python = OS.get_environment("AETHER_PYTHON")
     var args = ["-B",root.path_join("studio_agent.py")]
@@ -338,10 +486,7 @@ func send(action, reply = ""):
         python = "py" if OS.get_name() == "Windows" else "python3"
         if python == "py":
             args.push_front("-3")
-    worker = Thread.new()
-    if worker.start(exchange.bind(python,args,JSON.stringify(data),version,data.mode,action)) != OK:
-        worker = null
-        note.text = "Could not start local worker."
+    return [python,args]
 
 func exchange(python,args,payload,request_version,request_mode,action):
     var pipes = OS.execute_with_pipe(python,args,true)
@@ -383,14 +528,21 @@ func receive(reply,request_version,request_mode,action):
     elif data.has("objects"):
         remember()
         var count = objects.size()
+        var built = request_mode == "build" and action != "open"
+        if built:
+            data.objects[-1].position = world.free_spot(objects,data.objects[-1])
         objects = data.objects
         if request_mode != "edit" or action == "open":
-            selected = objects[count if request_mode == "add" and action != "open" else 0].id
-            world.frame(objects)
+            piece = -1
+            selected = objects[count if request_mode in ["add","build"] and action != "open" else 0].id
+            # Look closely at a new object. Frame all shows the whole scene again.
+            world.frame([current()] if built else objects)
         repaint()
         mode.select(0)
         task.clear()
         note.text = "Updated draft. Use Undo to restore the previous version."
+        if built:
+            note.text = "Built %s from %d parts. Check it, then adjust any part." % [selected,current().parts.size()]
         info.text = ""
         if data.get("usage") is Dictionary:
             info.text = "%s   /   %d in, %d out   /   %.1f s" % [data.usage.model,data.usage.prompt_tokens,

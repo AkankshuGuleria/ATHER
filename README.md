@@ -1,7 +1,7 @@
 # AETHER • Start here
 23 December 2026 | Working name | Prototype 0.0.1
 
-**Open ATHER Studio** with `python open_code.py` after setting GODOT as shown below. Choose **Open scene** to edit a supported Godot .tscn as a separate draft. Start in Live scene to pick and edit objects, ask a local Agent_Orch model, or exchange scene JSON with another agent. Playtest runs the saved dock and a proposed repair on copies and replays both side by side. Code lab compares trusted script drafts on temporary copies. See [multi-agent comparisons](docs/11-agents.md), [studio setup](docs/10-studio.md), [architecture](docs/02-architecture.md) and [roadmap](docs/07-roadmap.md).
+**Open ATHER Studio** with `python open_code.py` after setting GODOT as shown below. Choose **Open scene** to edit a supported Godot .tscn as a separate draft. Start in Live scene to pick and edit objects, ask a local Agent_Orch model, or exchange scene JSON with another agent. Build an object makes simple custom objects from parts, with a local model, another agent or by hand. Playtest runs the saved dock and a proposed repair on copies and replays both side by side. Code lab compares trusted script drafts on temporary copies. See [multi-agent comparisons](docs/11-agents.md), [studio setup](docs/10-studio.md), [architecture](docs/02-architecture.md) and [roadmap](docs/07-roadmap.md).
 
 **First win** — prove a repair without changing the developer's scene. No AI account, network service, pip installation or GPU benchmark required. The included scene is deliberately broken. It is a static test fixture, not a playable game.
 

@@ -2,12 +2,16 @@ extends SubViewportContainer
 # Only these mesh constructors can create live objects. No model-supplied resource paths.
 signal picked(id)
 signal dragged(offset, finished)
+signal part_picked(index)
 var viewport = SubViewport.new()
 var scene = Node3D.new()
 var camera = Camera3D.new()
 var objects = {}
 var materials = {}
 var active = ""
+# The part of the active custom object that is being edited, or -1 for the whole object.
+var active_part = -1
+var hit_part = -1
 var angle = 0.57
 var pitch = 0.52
 var pivot = Vector3.ZERO
@@ -70,24 +74,55 @@ func frame(items):
     var bounds = AABB()
     var first = true
     for data in items:
-        var pos = Vector3(data.position[0],data.position[1],data.position[2])
-        var r = data.scale * radius(data.kind)
-        var h = data.scale * height(data.kind)
-        var region = AABB(pos-Vector3(r,0,r),Vector3(r*2,h,r*2))
+        var region = footprint(data)
         bounds = region if first else bounds.merge(region)
         first = false
     pivot = bounds.get_center()
     pivot.y -= bounds.size.y * 0.14
-    distance = clampf(maxf(maxf(bounds.size.x,bounds.size.z)*0.95,bounds.size.y*1.6)+1.0,4,85)
+    distance = clampf(maxf(maxf(bounds.size.x,bounds.size.z)*0.95,bounds.size.y*1.6)+1.0,2,85)
     angle = 0.57
     pitch = 0.52
     place_camera()
 
-func radius(kind):
-    return {"tree":0.66,"lighthouse":0.96,"island":4.0,"boat":1.05,"pier":1.52}.get(kind,0.72)
+func vector(values):
+    return Vector3(values[0],values[1],values[2])
 
-func height(kind):
-    return {"tree":2.4,"lighthouse":4.7,"island":0.35,"boat":1.9}.get(kind,1.0)
+func part_bounds(data):
+    var bounds
+    for item in data.parts:
+        var turn = Basis.from_euler(vector(item.rotation) * PI / 180.0)
+        var size = vector(item.size)
+        var box = Transform3D(turn,vector(item.position)) * AABB(-size / 2,size)
+        bounds = box if bounds == null else bounds.merge(box)
+    return bounds
+
+func radius(data):
+    if data.kind == "custom":
+        var box = part_bounds(data)
+        return maxf(0.1,[-box.position.x,-box.position.z,box.end.x,box.end.z].max())
+    return {"tree":0.66,"lighthouse":0.96,"island":4.0,"boat":1.05,"pier":1.52}.get(data.kind,0.72)
+
+func height(data):
+    return {"tree":2.4,"lighthouse":4.7,"island":0.35,"boat":1.9}.get(data.kind,1.0)
+
+func footprint(data):
+    var r = data.scale * radius(data)
+    var low = 0.0
+    var high = data.scale * height(data)
+    if data.kind == "custom":
+        var box = part_bounds(data)
+        low = data.scale * box.position.y
+        high = data.scale * box.end.y
+    return AABB(vector(data.position) + Vector3(-r,low,-r),Vector3(r * 2,high - low,r * 2))
+
+func free_spot(items, data):
+    # To the right of everything else, so a new object never starts inside another one.
+    if items.is_empty():
+        return [0,0,0]
+    var edge = -INF
+    for item in items:
+        edge = maxf(edge,footprint(item).end.x)
+    return [snappedf(clampf(edge + 0.5 + data.scale * radius(data),-20,20),0.05),0,0]
 
 func part(parent, shape, pos, dimensions, paint, top = 1.0):
     var mesh = MeshInstance3D.new()
@@ -102,6 +137,8 @@ func part(parent, shape, pos, dimensions, paint, top = 1.0):
             geometry.is_hemisphere = false
             geometry.radius = 0.5
             geometry.height = 1
+        "wedge":
+            geometry = PrismMesh.new()
         _:
             geometry = CylinderMesh.new()
             geometry.radial_segments = 8 if shape == "cone" else 16
@@ -166,6 +203,17 @@ func make(data):
                     part(n,"round",Vector3(x,-0.11,z),Vector3(0.14,1,0.14),wood)
         "rock":
             part(n,"ball",Vector3(0,0.25,0),Vector3(1.3,1,1.05),color).rotation.z = 0.26
+        "custom":
+            for item in data.parts:
+                var shape = "ball" if item.shape == "sphere" else item.shape
+                var mesh = part(n,shape,vector(item.position),vector(item.size),item.get("color",color),
+                    0 if shape == "cone" else 1)
+                mesh.rotation_degrees = vector(item.rotation)
+            if active == data.id and active_part >= 0 and active_part < n.get_child_count():
+                var mesh = n.get_child(active_part)
+                mesh.material_override = mesh.material_override.duplicate()
+                mesh.material_override.emission_enabled = true
+                mesh.material_override.emission = Color("4a3d10")
         _:
             var kind = "ball" if data.kind == "sphere" else data.kind
             part(n,kind,Vector3.UP*0.5,Vector3.ONE,color,0 if kind=="cone" else 1)
@@ -178,7 +226,7 @@ func move_item(data):
     n.scale = Vector3.ONE * data.scale
     if active == data.id:
         marker.position = n.position + Vector3.UP * 0.08
-        marker.scale = Vector3.ONE * radius(data.kind) * data.scale
+        marker.scale = Vector3.ONE * radius(data) * data.scale
 
 func render(items, selected):
     for n in objects.values():
@@ -211,6 +259,7 @@ func pick(point):
                 if dist < best:
                     best = dist
                     hit_id = id
+                    hit_part = mesh.get_index()
     return hit_id
 
 func plane_point(point):
@@ -229,6 +278,8 @@ func _gui_input(event):
                 drag_id = pick(event.position)
                 if drag_id != "":
                     picked.emit(drag_id)
+                    if event.double_click:
+                        part_picked.emit(hit_part)
                     grab = plane_point(event.position)
             elif grab != null:
                 dragged.emit(plane_point(event.position)-grab,true)

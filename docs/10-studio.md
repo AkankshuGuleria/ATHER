@@ -17,22 +17,45 @@ The launcher does not install models or sign into services. Without these tools,
 1. Click the lighthouse or choose Beacon in the object list. Drag with the left button to move it on the ground plane. Right-drag to orbit, scroll to zoom and use Frame all to recover the view.
 2. Try the position, size, yaw and color controls. Use + Object, Duplicate or Remove for manual composition.
 3. Choose **Edit selection**, type "Change the color to blue #2060ff." and click **Ask offline**. A valid reply updates the visible draft immediately. Use Undo and Redo to compare. Check the result yourself. Valid properties alone cannot establish artistic intent.
-4. Try **Add objects** to extend the scene or **New scene** to replace the draft. Start small with "Make two trees and a small red boat." A small model may return malformed data or select the wrong ID. Simplify the request and retry.
+4. Try **Add ready-made objects** to extend the scene or **New ready-made scene** to replace the draft. For anything else, [build an object](#build-an-object). Start small with "Make two trees and a small red boat." A small model may return malformed data or select the wrong ID. Simplify the request and retry.
 5. Use **Export draft** before closing. Each export creates a new scene JSON file under local-results. **Open scene** reloads a snapshot. Closing loses unsaved edits. These snapshots contain object properties, without scripts, cameras or imported assets.
 
 ![Godot viewport after a real local Qwen edit](validation/studio-v01.png)
+
+## Build an object
+
+Choose **Build an object**, describe one thing such as "A wooden chair", and use **Ask offline** or **Copy request**. The new object joins the scene to the right of the others and is selected. Use Frame all to see everything again.
+
+A custom object has 1 to 32 parts. Each is a box, sphere, cylinder, cone or wedge that can be stretched, tilted and colored. Choose a part in the list, or double-click it in the picture. Then change its position, size (W, H, D), tilt, shape or color. Duplicate and Remove act on the chosen part. Pick **Whole object** to move, turn or scale everything together. **+ Object / Custom** starts one by hand. A draft holds up to 200 parts in all custom objects.
+
+With a part chosen, **Edit selection** changes only that part. The color strip of the whole object repaints the parts that use its main color. Parts with their own color keep it.
+
+There are two ways to ask for an object.
+
+| Route | What the model writes | Suits |
+|---|---|---|
+| Ask offline | One line per part, such as `roof: wedge 3.4 1 2.8 #4a4a50 on walls`. AETHER calculates the positions. | Basic local models, which know what belongs where but not the coordinates |
+| Copy request, then Paste reply | JSON with exact positions, sizes and tilts | Capable agents |
+
+Both go through the same checks. AETHER centers the object, stands it on the ground and corrects sizes that are far too large or small. It cannot tell whether the result looks like what you asked for. Check that yourself.
+
+![Built from exact parts through Paste reply, with the cabin chosen](validation/studio-v06.png)
+
+**Expect rough results from a very small model.** With Qwen2.5-Coder 1.5B on 29 December 2026, a chair and the basic form of a house came out recognizable. A robot and a snowman did not, and the house door stood on the roof. Asked to make a sword blade 3 meters tall, the model changed its depth. The car in the picture was written by a larger model.
+
+Custom objects are simple low-poly drafts. They have no textures, curves, animation, collision or export to a Godot scene.
 
 ## Use another agent
 
 **Copy asset** copies the selected object's JSON properties for reference. For an editable round trip, enter the instruction and use **Copy request**. Review the clipboard before sharing with an external agent. Ask for a single JSON object. Copy the answer and click **Paste reply** without changing the draft, selected object, mode or instruction. The agent must echo the exact revision from the prompt. If rejected, copy a fresh request.
 
-An edit reply looks like `{"id":"Beacon","color":"#2060ff","revision":"<exact revision>"}`. Only position, scale, yaw and color may change. For adding or replacing objects, include the revision beside the objects array. A standalone JSON file for Open scene looks like this.
+An edit reply looks like `{"id":"Beacon","color":"#2060ff","revision":"<exact revision>"}`. Only position, scale, yaw and color may change. With a part chosen, the reply names the part instead, such as `{"part":2,"color":"#2060ff","revision":"<exact revision>"}`. For adding or replacing objects, include the revision beside the objects array. A standalone JSON file for Open scene looks like this.
 
 ```json
 {"objects":[{"id":"Pine","kind":"tree","position":[0,0,0],"color":"#338855","scale":1,"yaw":0}]}
 ```
 
-Use 1 to 48 unique IDs, each starting with an ASCII letter followed by up to 31 letters, digits, underscores or hyphens. Choose box, sphere, cylinder, cone, tree, lighthouse, boat, rock, island or pier. Keep coordinates within -20 to 20, scale within 0.1 to 5 and yaw within -360 to 360 degrees. Use six-digit hex colors.
+Use 1 to 48 unique IDs, each starting with an ASCII letter followed by up to 31 letters, digits, underscores or hyphens. Choose box, sphere, cylinder, cone, tree, lighthouse, boat, rock, island, pier, or custom with a list of parts. Keep coordinates within -20 to 20, scale within 0.1 to 5 and yaw within -360 to 360 degrees. Use six-digit hex colors.
 
 ## V02 editable Godot imports
 
@@ -72,4 +95,4 @@ Windows smoke test with Qwen2.5-Coder 1.5B Instruct Q4_K_M via Agent_Orch change
 
 Run `python verify.py`, `python -m unittest` and `python check_studio.py` with GODOT configured. Automated Studio checks run without an installed model. Repeat the first edit manually to check actual local inference.
 
-V01 covers built-in shapes. Importing arbitrary projects, mapping runtime instances to source files, direct cloud adapters and interactive game testing remain on the [roadmap](07-roadmap.md). A05 stays on hold. A11 sessions have not begun. For the earlier workflow, use the original README commands or a separate checkout of 32d5672. Keep any exported drafts separately.
+V01 covers built-in shapes and V06 adds objects made of parts. Importing arbitrary projects, mapping runtime instances to source files, direct cloud adapters and interactive game testing remain on the [roadmap](07-roadmap.md). A05 stays on hold. A11 sessions have not begun. For the earlier workflow, use the original README commands or a separate checkout of 32d5672. Keep any exported drafts separately.

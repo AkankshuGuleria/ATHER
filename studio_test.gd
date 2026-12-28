@@ -27,6 +27,112 @@ func wait_idle():
         await create_timer(0.02).timeout
     check(false, "worker timeout")
 
+func revision():
+    # Ask the worker for the request, as Copy request does. Headless Godot has no clipboard.
+    var command = studio.worker_command()
+    var pipes = OS.execute_with_pipe(command[0],command[1],true)
+    pipes.stdio.store_line(JSON.stringify({"objects":studio.objects,"selected":studio.selected,"part":studio.piece,
+        "mode":studio.MODES[studio.mode.selected],"task":studio.task.text,"action":"copy","reply":""}))
+    pipes.stdio.flush()
+    var reply = JSON.parse_string(pipes.stdio.get_line())
+    pipes.stdio.close()
+    return reply.prompt.get_slice('"revision":"',1).get_slice('"',0)
+
+func custom_objects(world):
+    # An agent builds an object from exact parts. It joins the scene without covering anything.
+    var before = studio.objects.duplicate(true)
+    studio.mode.select(1)
+    studio.task.text = "Make a lamp"
+    studio.task.text_changed.emit("")
+    studio.send("paste",JSON.stringify({"revision":revision(),"name":"lamp","parts":[
+        {"name":"base","shape":"cylinder","position":[0,0.1,0],"size":[1,0.2,1],"color":"#333333"},
+        {"name":"arm","shape":"box","position":[1,2,3],"size":[1,2,4],"rotation":[30,40,50],"color":"#aa2222"},
+        {"name":"cap","shape":"wedge","position":[0,3,0],"size":[1,1,1],"color":"#2222aa"}]}))
+    await wait_idle()
+    check(studio.selected == "lamp" and studio.objects.size() == before.size() + 1,"built object " + studio.note.text)
+    if studio.selected != "lamp":
+        return
+    check(studio.objects.slice(0,before.size()) == before,"building keeps the scene")
+    for item in before:
+        check(not world.footprint(item).intersects(world.footprint(studio.current())),"new object stands clear")
+    var node = world.objects.lamp
+    check(node.get_child_count() == 3 and node.get_child(2).mesh is PrismMesh,"parts drawn")
+    var drawn
+    for mesh in node.get_children():
+        var box = mesh.transform * mesh.get_aabb()
+        drawn = box if drawn == null else drawn.merge(box)
+    var calculated = world.part_bounds(studio.current())
+    check(drawn.is_equal_approx(calculated),"calculated bounds match Godot")
+    check(absf(drawn.position.y) < 0.01 and absf(drawn.get_center().x) < 0.01,"stands on the ground")
+    check(studio.piece_row.visible and studio.whole.visible and not studio.detail.visible,"whole object first")
+
+    # Double-click selects the part under the pointer.
+    var steps = studio.history.size()
+    var point = world.global_position + world.camera.unproject_position(node.get_child(1).global_position)
+    var event = InputEventMouseButton.new()
+    event.position = point
+    event.global_position = point
+    event.button_index = MOUSE_BUTTON_LEFT
+    event.pressed = true
+    event.double_click = true
+    root.push_input(event,true)
+    await process_frame
+    mouse(point,false)
+    await process_frame
+    check(studio.piece == 1 and studio.detail.visible,"double-click a part %d" % studio.piece)
+    check(studio.history.size() == steps,"choosing a part changes nothing")
+    check(world.objects.lamp.get_child(1).material_override.emission_enabled,"part highlighted")
+    studio.select_piece(2)
+    var others = studio.current().parts.slice(0,2).duplicate(true)
+    studio.piece_fields[4].value = 2.5
+    studio.piece_fields[8].value = 20
+    studio.piece_tint.color_changed.emit(Color("#00ff00"))
+    studio.piece_shape.item_selected.emit(3)
+    var part = studio.current().parts[2]
+    check(part.size[1] == 2.5 and part.rotation[2] == 20 and part.color == "#00ff00" and part.shape == "cone","part edited")
+    check(studio.current().parts.slice(0,2) == others,"other parts untouched")
+    check(world.objects.lamp.get_child(2).mesh is CylinderMesh,"new shape drawn")
+    check(studio.history.size() == steps + 4,"one undo step for each part edit")
+    studio.duplicate_asset()
+    check(studio.current().parts.size() == 4 and studio.piece == 3,"part duplicated")
+    studio.remove_asset()
+    check(studio.current().parts.size() == 3 and studio.piece == -1,"part removed")
+    for i in 6:
+        studio.travel(false)
+    check(studio.current().parts[2].shape == "wedge" and studio.current().parts.size() == 3,"undo part edits")
+
+    # A reply written for one part cannot land on another one.
+    studio.mode.select(0)
+    studio.select_piece(0)
+    var key = revision()
+    studio.select_piece(1)
+    studio.send("paste",JSON.stringify({"part":0,"color":"#ffffff","revision":key}))
+    await wait_idle()
+    check(studio.note.text.begins_with("Stale"),"stale part reply " + studio.note.text)
+    studio.send("paste",JSON.stringify({"part":1,"color":"#ffffff","revision":revision()}))
+    await wait_idle()
+    check(studio.current().parts[1].color == "#ffffff" and studio.piece == 1,"agent edits one part " + studio.note.text)
+
+    # Selecting something else leaves part editing. Custom objects can also be made by hand.
+    studio.select("oak")
+    check(studio.piece == -1 and studio.whole.visible and not studio.piece_row.visible,"leaves part editing")
+    studio.add_asset(studio.KINDS.find("custom"))
+    check(studio.current().kind == "custom" and studio.piece == 0,"custom object by hand")
+    studio.remove_asset()
+    check(studio.current().parts.size() == 1,"last part kept")
+    for i in 40:
+        studio.duplicate_asset()
+    check(studio.current().parts.size() == studio.PART_LIMIT,"part limit")
+    studio.select_piece(-1)
+    for i in 8:
+        studio.duplicate_asset()
+    check(studio.part_total() <= studio.SCENE_PART_LIMIT and "200 parts" in studio.note.text,"scene part limit")
+    check(studio.get_combined_minimum_size().y <= 565,"fits the smallest window")
+    while studio.objects.size() > before.size():
+        studio.select(studio.objects[-1].id)
+        studio.remove_asset()
+    studio.select("oak")
+
 func run():
     root.size = Vector2i(1120,670)
     studio = load("res://addons/aether_review/studio.gd").new()
@@ -100,6 +206,7 @@ func run():
     studio.fields[3].value = 2
     await wait_idle()
     check(studio.selected=="oak" and studio.current().scale==2,"late worker dropped")
+    await custom_objects(world)
     studio.send("export")
     await wait_idle()
     check("Exported snapshot" in studio.note.text,"draft export " + studio.note.text)

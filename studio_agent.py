@@ -9,6 +9,7 @@ import time
 import uuid
 
 import code_lab
+import custom_objects
 import proposals
 import verify
 
@@ -17,6 +18,7 @@ MESSAGES = {"invalid_json": "The text is not one valid JSON object.",
             "duplicate_key": "The JSON repeats a field name."}
 KINDS = ("box", "sphere", "cylinder", "cone", "tree", "lighthouse", "boat", "rock", "island", "pier")
 FIELDS = {"id", "kind", "position", "color", "scale", "yaw"}
+MODES = ("edit", "build", "add", "new")
 
 
 def number(x, low, high):
@@ -26,12 +28,13 @@ def number(x, low, high):
 
 
 def asset(value):
-    if not isinstance(value, dict) or set(value) - FIELDS:
+    custom = isinstance(value, dict) and value.get("kind") == "custom"
+    if not isinstance(value, dict) or set(value) - FIELDS - ({"parts"} if custom else set()):
         raise ValueError("Unknown object field. Only scene properties are allowed.")
     if not re.fullmatch("[A-Za-z][A-Za-z0-9_-]{0,31}", value.get("id", "")):
         raise ValueError("Each object needs a short unique ID without spaces.")
-    if value.get("kind") not in KINDS:
-        raise ValueError("Choose a supported shape.")
+    if value.get("kind") not in KINDS and not custom:
+        raise ValueError('That is not a ready-made shape. Use "Build an object" for anything else.')
     if not re.fullmatch("#[0-9a-fA-F]{6}", value.get("color", "")):
         raise ValueError("Use a six-digit hex color such as #e56843.")
     pos = value.get("position")
@@ -39,6 +42,8 @@ def asset(value):
         raise ValueError("Position needs three coordinates.")
     for coordinate in pos:
         number(coordinate, -20, 20)
+    if custom:
+        value = {**value, "parts": custom_objects.parts(value.get("parts"))}
     return {**value, "scale": number(value.get("scale", 1), 0.1, 5),
             "yaw": number(value.get("yaw", 0), -360, 360)}
 
@@ -49,6 +54,8 @@ def scene(items):
     result = [asset(item) for item in items]
     if len({item["id"] for item in result}) != len(result):
         raise ValueError("Duplicate object ID.")
+    if sum(len(item.get("parts", [])) for item in result) > custom_objects.SCENE_PARTS:
+        raise ValueError(f"A draft holds up to {custom_objects.SCENE_PARTS} parts in all custom objects.")
     return result
 
 
@@ -63,11 +70,29 @@ def decode(raw):
     return proposals.strict_json(value.encode())
 
 
-def apply(items, selected, mode, reply):
+def target_part(items, selected, index):
+    """Return the parts of the selected object if this index names one of them."""
+    parts = next((o.get("parts", []) for o in items if o["id"] == selected), [])
+    if type(index) is not int or not 0 <= index < len(parts):
+        raise ValueError("Select a part first.")
+    return parts
+
+
+def apply(items, selected, mode, reply, part=-1):
+    if mode == "build":
+        built = custom_objects.build(reply, {o["id"] for o in items})
+        return scene(items + [built])
+    if mode == "edit" and part != -1:
+        parts = list(target_part(items, selected, part))
+        if type(reply.get("part")) is not int or reply["part"] != part or len(reply) < 2:
+            raise ValueError("The reply targets a different part.")
+        parts[part] = {**parts[part], **{k: v for k, v in reply.items() if k != "part"}}
+        return scene([{**o, "parts": parts} if o["id"] == selected else o for o in items])
     if mode == "edit":
         if reply.get("id") != selected or not any(o["id"] == selected for o in items):
             raise ValueError("The reply targets a different selection.")
-        if set(reply) - (FIELDS - {"kind"}) or len(reply) < 2:
+        custom = any(o["id"] == selected and o["kind"] == "custom" for o in items)
+        if set(reply) - (FIELDS - {"kind"}) - ({"parts"} if custom else set()) or len(reply) < 2:
             raise ValueError("Edit only color, position, scale or yaw on the selected object.")
         return scene([{**o, **reply} if o["id"] == selected else o for o in items])
     if mode not in ("new", "add") or set(reply) != {"objects"} or not isinstance(reply["objects"], list):
@@ -75,10 +100,18 @@ def apply(items, selected, mode, reply):
     return scene((items if mode == "add" else []) + scene(reply["objects"]))
 
 
-def instruction(items, selected, mode, task):
+def instruction(items, selected, mode, task, part=-1, local=False):
     if not isinstance(task, str) or len(task) > 800:
         raise ValueError("Use a brief description of up to 800 characters.")
-    if mode == "edit":
+    if mode == "build":
+        return custom_objects.simple_request(task) if local else custom_objects.exact_request(task)
+    if mode == "edit" and part != -1:
+        value = target_part(items, selected, part)[part]
+        body = (f"Edit this one part of a 3D object named {selected}: " + json.dumps(value, separators=(",", ":")) +
+                f'. Return {{"part":{part}}} plus only the changed fields. Allowed fields: color (#RRGGBB), '
+                'size ([width,height,depth]), position ([x,y,z] of its center), rotation ([x,y,z] in degrees), '
+                'shape (' + ", ".join(custom_objects.SHAPES) + ').')
+    elif mode == "edit":
         obj = next((o for o in items if o["id"] == selected), None)
         if not obj:
             raise ValueError("Select an object first.")
@@ -86,6 +119,10 @@ def instruction(items, selected, mode, task):
         body = ("Edit this one 3D object: " + json.dumps(obj, separators=(",", ":")) +
                 '. Return its exact "id" and only changed fields. Allowed fields: color (#RRGGBB), '
                 'position ([x,y,z]), scale (0.1 to 5), yaw (degrees). Do not include kind.')
+        parts = next(o for o in items if o["id"] == selected).get("parts")
+        if parts and not local:
+            body += (' You may also return "parts", the complete new list of parts. Parts without a color use the '
+                     'object color. The current parts are ' + json.dumps(parts, separators=(",", ":")) + '.')
     elif mode in ("new", "add"):
         body = ('Design a small 3D scene. Return {"objects":[{"id":"pine","kind":"tree",'
                 '"position":[0,0,0],"color":"#338855","scale":1,"yaw":0}]} using the requested objects. '
@@ -170,6 +207,20 @@ def edit_import(data, infer=None):
     return {"edits": imported_edits(items, source["meshes"]), "usage": usage}
 
 
+def build_reply(task, raw, usage):
+    name = custom_objects.title(task)
+    try:
+        parts = custom_objects.layout(raw)
+    except ValueError:
+        # The model always answers the same words the same way, so try once more with the bare name.
+        if not name:
+            raise
+        raw, again = code_lab.infer(custom_objects.simple_request(name))
+        parts = custom_objects.layout(raw)
+        usage = {**usage, **{k: usage[k] + again[k] for k in ("prompt_tokens", "completion_tokens")}}
+    return {"name": name, "parts": parts}, usage
+
+
 def handle(data):
     op = data["action"]
     if op in ("import_save", "import_load", "import_ask", "import_copy", "import_paste"):
@@ -182,12 +233,17 @@ def handle(data):
     items = scene(data["objects"])
     if op == "export":
         name = "scene-" + uuid.uuid4().hex[:12] + ".json"
-        verify.save({"objects": items}, verify.RESULTS / name)
+        # Without indentation, the largest allowed draft still fits the 64 KiB that Open scene reads.
+        verify.save({"objects": items}, verify.RESULTS / name, indent=None)
         return {"saved": name}
-    selected, mode = data["selected"], data["mode"]
+    selected, mode, part = data["selected"], data["mode"], data.get("part", -1)
+    if mode not in MODES:
+        raise ValueError("Unknown editing mode.")
+    if mode != "edit":
+        part = -1
     task = data.get("task", "")
-    prompt = instruction(items, selected, mode, task)
-    key = hashlib.sha256(json.dumps([items, selected, mode, task], sort_keys=True).encode()).hexdigest()[:16]
+    prompt = instruction(items, selected, mode, task, part, op == "ask")
+    key = hashlib.sha256(json.dumps([items, selected, mode, task, part], sort_keys=True).encode()).hexdigest()[:16]
     if op == "copy":
         return {"prompt": prompt + '\nInclude the extra top-level field "revision":"' + key + '".'}
     usage = None
@@ -195,14 +251,17 @@ def handle(data):
         if not task.strip():
             raise ValueError("Describe the change first.")
         raw, usage = code_lab.infer(prompt)
-        reply = decode(raw)
+        if mode == "build":
+            reply, usage = build_reply(task, raw, usage)
+        else:
+            reply = decode(raw)
     elif op == "paste":
         reply = decode(data["reply"])
         if reply.pop("revision", None) != key:
             raise ValueError("Stale reply or missing revision. Copy a fresh request.")
     else:
         raise ValueError("Unknown action.")
-    updated = apply(items, selected, mode, reply)
+    updated = apply(items, selected, mode, reply, part)
     if updated == items:
         raise ValueError("The reply did not change any properties.")
     return {"objects": updated, "usage": usage}

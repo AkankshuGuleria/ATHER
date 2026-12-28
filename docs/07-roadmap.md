@@ -18,6 +18,8 @@ V03 adds [project-aware handoffs and repeatable multi-agent comparisons](11-agen
 
 V04 adds a [Playtest tab](10-studio.md#playtest) that records the same route on the saved scene and on a proposed change, then replays both beside the independent checks. It covers the configured dock scene. Steering a character and playing arbitrary scenes remain open.
 
+V06 lets a model or a person [build an object](10-studio.md#build-an-object) from stretched and tilted parts, beyond the ten ready-made shapes. Saving a draft as a Godot scene remains open.
+
 ## Active direction
 
 Keep each milestone independently testable. The following proposed demonstrations complement the reviewed backlog. They do not relax any earlier gate.

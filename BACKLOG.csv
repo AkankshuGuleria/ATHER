@@ -21,3 +21,4 @@ V02,M4,Studio,Bring existing Godot assets into a draft,V01,Inspect a trusted sce
 V03,M4,Tools,Verified project context and agent handoffs,V02 + A07,Reject stale replies and compare agent quality and token usage on fixed tasks,Reviewed
 V04,M5,QA,Playtest and verification inside the studio,V02 + A10,Compare a running trusted prototype with its baseline and review test evidence,Reviewed
 V05,M5,Product,Review publishing and recovery gates,V03 + V04 + A05 + A11,Demonstrate explicitly approved persistence and verified offline export,Blocked
+V06,M4,Studio,Custom objects from parts,V01 + V03,Ask for an object that is not a ready-made shape then adjust or undo any part,Built and awaiting review
