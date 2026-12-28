@@ -539,6 +539,7 @@ func receive(reply,request_version,request_mode,action):
             world.frame([current()] if built else objects)
         repaint()
         mode.select(0)
+        hint()
         task.clear()
         note.text = "Updated draft. Use Undo to restore the previous version."
         if built:

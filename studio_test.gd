@@ -52,6 +52,7 @@ func custom_objects(world):
     check(studio.selected == "lamp" and studio.objects.size() == before.size() + 1,"built object " + studio.note.text)
     if studio.selected != "lamp":
         return
+    check(studio.task.placeholder_text == "Make the lighthouse blue","hint follows the mode")
     check(studio.objects.slice(0,before.size()) == before,"building keeps the scene")
     for item in before:
         check(not world.footprint(item).intersects(world.footprint(studio.current())),"new object stands clear")
