@@ -2,6 +2,10 @@
 
 The developer works in ATHER. Godot renders the draft and runs tests. Agent_Orch connects local inference today and is the intended home for project context, task routing and model comparison. ATHER owns the scene and decides whether a reply can change it. A model never supplies executable instructions to the visual editor.
 
+## Read-only scene preview (V02 in progress)
+
+Open scene routes a user-selected .tscn file through the Python worker to scene_preview.py. It reuses the existing text scene parser and reconstructs supported mesh data without executing scripts or loading external dependencies. scene_preview.gd displays that data in a separate viewport. The file digest identifies the snapshot. Node paths and subresource IDs identify the selection within it. The preview checks for changes periodically and before clipboard export. A changed file requires a fresh open. This stage has no source write path.
+
 ## Live editing path (V01)
 
     Developer selection + task

@@ -18,7 +18,7 @@ The launcher does not install models or sign into services. Without these tools,
 2. Try the position, size, yaw and color controls. Use + Object, Duplicate or Remove for manual composition.
 3. Choose **Edit selection**, type "Change the color to blue #2060ff." and click **Ask offline**. A valid reply updates the visible draft immediately. Use Undo and Redo to compare. Check the result yourself. Valid properties alone cannot establish artistic intent.
 4. Try **Add objects** to extend the scene or **New scene** to replace the draft. Start small with "Make two trees and a small red boat." A small model may return malformed data or select the wrong ID. Simplify the request and retry.
-5. Use **Export draft** before closing. Each export creates a new scene JSON file under local-results. **Open JSON** reloads a snapshot. Closing loses unsaved edits. These snapshots contain object properties, without scripts, cameras or imported assets.
+5. Use **Export draft** before closing. Each export creates a new scene JSON file under local-results. **Open scene** reloads a snapshot. Closing loses unsaved edits. These snapshots contain object properties, without scripts, cameras or imported assets.
 
 ![Godot viewport after a real local Qwen edit](validation/studio-v01.png)
 
@@ -26,13 +26,23 @@ The launcher does not install models or sign into services. Without these tools,
 
 **Copy asset** copies the selected object's JSON properties for reference. For an editable round trip, enter the instruction and use **Copy request**. Review the clipboard before sharing with an external agent. Ask for a single JSON object. Copy the answer and click **Paste reply** without changing the draft, selected object, mode or instruction. The agent must echo the exact revision from the prompt. If rejected, copy a fresh request.
 
-An edit reply looks like `{"id":"Beacon","color":"#2060ff","revision":"<exact revision>"}`. Only position, scale, yaw and color may change. For adding or replacing objects, include the revision beside the objects array. A standalone JSON file for Open JSON looks like this.
+An edit reply looks like `{"id":"Beacon","color":"#2060ff","revision":"<exact revision>"}`. Only position, scale, yaw and color may change. For adding or replacing objects, include the revision beside the objects array. A standalone JSON file for Open scene looks like this.
 
 ```json
 {"objects":[{"id":"Pine","kind":"tree","position":[0,0,0],"color":"#338855","scale":1,"yaw":0}]}
 ```
 
 Use 1 to 48 unique IDs, each starting with an ASCII letter followed by up to 31 letters, digits, underscores or hyphens. Choose box, sphere, cylinder, cone, tree, lighthouse, boat, rock, island or pier. Keep coordinates within -20 to 20, scale within 0.1 to 5 and yaw within -360 to 360 degrees. Use six-digit hex colors.
+
+## V02 preview of a saved scene
+
+In Live scene choose **Open scene** and select a trusted Godot text scene such as `game/dock.tscn`. A separate read-only window shows the deck and water. Pick a mesh or use the list to focus on it. Right-drag to orbit and scroll to zoom. Hover over clipped details for the full text.
+
+**Copy reference** copies the filename, file revision, node path, mesh and material IDs and preview geometry to the clipboard. Review before sharing. If the source changes or disappears, reopen it to refresh the reference. Closing the window returns to the unchanged live draft.
+
+![Read-only dock preview on Windows](validation/studio-v02.png)
+
+The first importer accepts small scenes up to 64 KiB with up to 48 embedded BoxMesh or horizontal PlaneMesh objects, simple translations and solid StandardMaterial3D colors. Planes use a thin box for picking. Lighting and the camera come from Studio. This view omits physics and scripts. External resources, other shapes, arbitrary transforms and editing imported assets remain pending.
 
 ## Code lab
 

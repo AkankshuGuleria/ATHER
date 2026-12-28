@@ -99,6 +99,9 @@ def instruction(items, selected, mode, task):
 
 def handle(data):
     op = data["action"]
+    if op == "inspect":
+        from scene_preview import inspect_scene
+        return {"preview": inspect_scene(data["reply"]), "path": data["reply"]}
     if op == "open":
         return {"objects": apply([], "", "new", decode(data["reply"]))}
     items = scene(data["objects"])

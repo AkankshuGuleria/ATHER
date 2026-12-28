@@ -8,6 +8,10 @@ The [windowed diagnostic and engineering review](validation/README.md) cover the
 
 The [A09 performance follow-up](05-hardware.md#windows-laptop-checkpoint-28-december-2026) passed the full 33.33 ms frame budget on the laptop display adapter. The discrete adapter remains a separate performance limitation. This does not change the usability or editing gates.
 
+## Studio checkpoint
+
+[V01 passed Windows and Ubuntu CI](https://github.com/AkankshuGuleria/ATHER/actions/runs/52335579986) at e1bdebf, including the low-angle drag regression. CI exercises Studio without inference. See the [Studio guide](10-studio.md) for the local model check and the V02 read-only scene preview. Editing imports, broader resource support and persistent project identity are still pending.
+
 ## Active direction
 
 Keep each milestone independently testable. The following proposed demonstrations complement the reviewed backlog. They do not relax any earlier gate.

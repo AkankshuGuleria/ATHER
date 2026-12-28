@@ -16,6 +16,7 @@ var info = Label.new()
 var undo_button
 var redo_button
 var picker = FileDialog.new()
+var preview = preload("scene_preview.gd").new()
 var worker
 var version = 0
 var start_pos = []
@@ -83,7 +84,7 @@ func _ready():
     undo_button = button(tools,"Undo",travel.bind(false))
     redo_button = button(tools,"Redo",travel.bind(true))
     button(tools,"Frame all",func(): world.frame(objects))
-    button(tools,"Open JSON",func(): picker.popup_centered_ratio(0.7))
+    button(tools,"Open scene",func(): picker.popup_centered_ratio(0.7))
     button(tools,"Export draft",send.bind("export"))
     left.add_child(world)
     label(left,"Left drag to move    /    Right drag to orbit    /    Scroll to zoom")
@@ -150,7 +151,8 @@ func _ready():
     note.text = "Select an object, then describe your change. Edits stay in this draft."
     picker.access = FileDialog.ACCESS_FILESYSTEM
     picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-    picker.filters = PackedStringArray(["*.json ; ATHER visual draft"])
+    add_child(preview)
+    picker.filters = PackedStringArray(["*.json,*.tscn ; Draft or Godot preview","*.json ; ATHER visual draft","*.tscn ; Read-only preview"])
     picker.file_selected.connect(open_file)
     add_child(picker)
     repaint()
@@ -285,6 +287,9 @@ func remove_asset():
     repaint()
 
 func open_file(path):
+    if path.get_extension().to_lower() == "tscn":
+        send("inspect",path)
+        return
     var file = FileAccess.open(path,FileAccess.READ)
     if not file or file.get_length() > 65536:
         note.text = "Choose a readable scene JSON under 64 KiB."
@@ -336,6 +341,9 @@ func receive(reply,request_version,request_mode,action):
     var data = parser.data
     if data.has("error"):
         note.text = data.error
+    elif data.has("preview"):
+        preview.show_scene(data.path,data.preview)
+        note.text = "Read-only preview. Your live draft is unchanged."
     elif data.has("saved"):
         note.text = "Exported snapshot to local-results/" + data.saved
     elif request_version != version or request_mode != MODES[mode.selected] or world.grab != null:
