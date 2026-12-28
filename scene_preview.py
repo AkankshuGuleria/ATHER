@@ -68,8 +68,15 @@ def external_material(path, attrs, dependencies):
     root = next((p for p in path.parents if (p / "project.godot").is_file()), None)
     if not root or not re.fullmatch(r"res://(?:[\w -]+/)*[\w .-]+\.tres", uri):
         raise ValueError("Expected a project-local material .tres file.")
-    target = root / uri[6:]
-    if (not target.is_file() or target.resolve() != target or len(dependencies) >= 48
+    # Windows can expose an 8.3 alias for a temporary directory above the project.
+    # Compare canonical paths and reject links on every component below the root.
+    target = root.resolve(strict=True)
+    for part in uri[6:].split("/"):
+        target = target / part
+        if not target.exists() or project.is_link(target):
+            raise ValueError("Missing or linked material path.")
+    if (not target.is_file() or not target.resolve(strict=True).is_relative_to(root.resolve(strict=True))
+            or len(dependencies) >= 48
             or target.stat().st_size > 65536):
         raise ValueError("Missing, linked or oversized material.")
     raw = target.read_bytes()
